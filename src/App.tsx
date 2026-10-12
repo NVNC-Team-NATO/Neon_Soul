@@ -1,0 +1,210 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
+import {
+  Activity, AudioLines, ChevronDown, CircleHelp, Command, Cpu, Database,
+  Disc3, Fingerprint, Languages, Plus, Radio, Settings2, Shield, Sparkles, Wifi,
+} from 'lucide-react'
+import { DeepSeekSettings } from './components/DeepSeekSettings'
+import { PersonaInjector } from './components/PersonaInjector'
+import { TerminalWindow } from './components/TerminalWindow'
+import { usePersonaStore } from './store/usePersonaStore'
+import type { PersonaTheme } from './types'
+import { personaStatus, personaSubtitle, systemLogLabel, themeLabel, translate, type Locale } from './i18n'
+
+const HoloAvatar = lazy(() =>
+  import('./components/HoloAvatar').then((module) => ({ default: module.HoloAvatar })),
+)
+
+const themeIcons: Record<PersonaTheme, string> = {
+  cyberpunk: '◈',
+  fantasy: '✳',
+  horror: '⌁',
+}
+
+function App() {
+  const [isInjectorOpen, setIsInjectorOpen] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [locale, setLocale] = useState<Locale>(() => {
+    const savedLocale = window.localStorage.getItem('neon-soul-locale')
+    return savedLocale === 'en' || savedLocale === 'zh' ? savedLocale : 'zh'
+  })
+  const personas = usePersonaStore((state) => state.personas)
+  const currentPersona = usePersonaStore((state) => state.currentPersona)
+  const syncRate = usePersonaStore((state) => state.syncRate)
+  const themeConfig = usePersonaStore((state) => state.themeConfig)
+  const systemLogs = usePersonaStore((state) => state.systemLogs)
+  const syncPersona = usePersonaStore((state) => state.syncPersona)
+  const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
+
+  useEffect(() => {
+    window.localStorage.setItem('neon-soul-locale', locale)
+    document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
+  }, [locale])
+
+  return (
+    <main
+      className="app-shell"
+      lang={locale === 'zh' ? 'zh-CN' : 'en'}
+      style={{
+        '--accent': themeConfig.accent,
+        '--accent-rgb': themeConfig.accentRgb,
+        '--theme-background': themeConfig.background,
+        '--persona-font': themeConfig.fontFamily,
+      } as React.CSSProperties}
+    >
+      <div className="ambient-glow" />
+      <header className="topbar">
+        <a className="brand" href="#" aria-label="NEON SOUL home">
+          <span className="brand-mark"><Disc3 size={21} strokeWidth={1.6} /></span>
+          <span>NEON<span className="brand-light">_SOUL</span><small>{t('appSubtitle')}</small></span>
+        </a>
+        <div className="topbar-status">
+          <span className="network-indicator"><Wifi size={15} /> {t('online')}</span>
+          <span className="topbar-divider" />
+          <span className="clock-readout">2089.04.17 <span>03:42:19</span></span>
+          <button
+            aria-label={t('languageLabel')}
+            className="language-button"
+            onClick={() => setLocale((activeLocale) => activeLocale === 'zh' ? 'en' : 'zh')}
+            title={t('languageLabel')}
+            type="button"
+          >
+            <Languages size={16} /> {t('switchLanguage')}
+          </button>
+          <button
+            aria-label={t('settings')}
+            className="topbar-icon"
+            onClick={() => setIsSettingsOpen(true)}
+            title={t('settings')}
+            type="button"
+          >
+            <Settings2 size={19} />
+          </button>
+        </div>
+      </header>
+
+      <div className="workspace">
+        <aside className="sidebar">
+          <div className="sidebar-heading"><span>{t('vault')}</span><span className="vault-count">0{personas.length}</span></div>
+          <button className="inject-button" onClick={() => setIsInjectorOpen(true)}>
+            <Plus size={16} /> {t('inject')} <Command size={13} />
+          </button>
+          <div className="persona-list">
+            <div className="list-label">{t('entities')}</div>
+            {personas.map((persona, index) => (
+              <button
+                aria-current={persona.id === currentPersona.id ? 'true' : undefined}
+                className={`persona-card ${persona.id === currentPersona.id ? 'active' : ''}`}
+                key={persona.id}
+                onClick={() => syncPersona(persona.id)}
+              >
+                <span className={`persona-symbol persona-symbol-${persona.theme}`}>{themeIcons[persona.theme]}</span>
+                <span className="persona-details">
+                  <span className="persona-name">{persona.name}</span>
+                  <span className="persona-origin">{personaStatus(locale, persona.status)} / 0{index + 1}</span>
+                </span>
+                <span className={`persona-led ${persona.id === currentPersona.id ? 'on' : ''}`} />
+              </button>
+            ))}
+          </div>
+          <div className="sidebar-bottom">
+            <div className="sidebar-hint"><CircleHelp size={15} /><span>{t('helpVault')}</span></div>
+            <div className="operator-profile">
+              <div className="operator-avatar"><Fingerprint size={18} /></div>
+              <div><span className="operator-name">GHOST_OPERATOR</span><span className="operator-rank">{t('clearance')}</span></div>
+              <ChevronDown size={14} />
+            </div>
+          </div>
+        </aside>
+
+        <section className="main-stage">
+          <div className="stage-heading">
+            <div>
+              <div className="breadcrumb">{t('breadcrumbVault')} <span>/</span> {t('activeChannel')} <span>/</span> <b>{currentPersona.name}</b></div>
+              <h1>
+                {locale === 'zh'
+                  ? <>{t('neural')}<span>{t('link')}</span></>
+                  : <>{t('neural')} <span>{t('link')}</span></>}
+              </h1>
+            </div>
+            <div className="session-badge"><span /> {t('sessionActive')} <span className="session-id">#NS-04921</span></div>
+          </div>
+          <div className="main-grid">
+            <div className="chat-column">
+              <div className="construct-card">
+                <div className="construct-card-top">
+                  <span className="section-kicker"><Sparkles size={15} /> {t('projectedEntity')}</span>
+                  <span className="signal-tag"><span /> {t('signalStable')}</span>
+                </div>
+                <div className="construct-content">
+                  <div className="avatar-wrap">
+                    <Suspense fallback={<div className="avatar-loading">{t('projectingMemory')}</div>}>
+                      <HoloAvatar
+                        avatarUrl={currentPersona.avatarUrl}
+                        name={currentPersona.name}
+                        syncRate={syncRate}
+                        theme={currentPersona.theme}
+                      />
+                    </Suspense>
+                    <div className="avatar-bracket bracket-tl" /><div className="avatar-bracket bracket-br" />
+                  </div>
+                  <div className="construct-info">
+                    <div className="construct-id">{t('memoryId')} / {currentPersona.id.toUpperCase()}</div>
+                    <h2>{currentPersona.name}<span className="title-dot">.</span></h2>
+                    <p className="construct-subtitle">{personaSubtitle(locale, currentPersona.id, currentPersona.theme, currentPersona.subtitle)}</p>
+                    <div className="sync-readout">
+                      <div><span>{t('neuralSync')}</span><strong>{syncRate}<small>%</small></strong></div>
+                      <div className="sync-track"><span style={{ width: `${syncRate}%` }} /></div>
+                      <div className="sync-foot"><span><Activity size={13} /> {syncRate < 55 ? t('signalFragmented') : t('coherenceNominal')}</span><span>{t('threshold')}</span></div>
+                    </div>
+                    <div className="construct-stats">
+                      <span><i>{t('visualProfile')}</i><b>{themeLabel(locale, currentPersona.theme)}</b></span>
+                      <span><i>{t('memoryState')}</i><b>{t('unsealed')}</b></span>
+                    </div>
+                  </div>
+                </div>
+                <div className="construct-card-footer"><span><Radio size={15} /> {t('hologramActive')}</span><span>{t('neuralLatency')} 24MS <span className="latency-bars">▂▄▆</span></span></div>
+              </div>
+              <TerminalWindow locale={locale} />
+            </div>
+
+            <aside className="intel-column">
+              <div className="intel-panel">
+                <div className="panel-heading"><span><Cpu size={16} /> {t('systemStatus')}</span><span className="panel-live">{t('live')}</span></div>
+                <div className="status-row"><span>{t('memoryIntegrity')}</span><strong>94.8%</strong></div>
+                <div className="micro-meter"><span style={{ width: '94.8%' }} /></div>
+                <div className="status-row"><span>{t('neuralLatency')}</span><strong>24 <small>MS</small></strong></div>
+                <div className="micro-meter"><span style={{ width: '35%' }} /></div>
+                <div className="status-row"><span>{t('encryption')}</span><strong><Shield size={15} /> AES-256</strong></div>
+              </div>
+              <div className="intel-panel log-panel">
+                <div className="panel-heading"><span><Database size={16} /> {t('systemLog')}</span><AudioLines size={16} /></div>
+                <ul className="log-list">
+                  {systemLogs.slice(0, 5).map((log, index) => (
+                    <li key={`${log}-${index}`}><span className="log-time">03:42</span><span className={index === 0 ? 'log-current' : ''}>{systemLogLabel(locale, log)}</span></li>
+                  ))}
+                </ul>
+                <button className="view-logs" type="button">{t('viewMemoryLog')} <span>↗</span></button>
+              </div>
+              <div className="ambient-card">
+                <div className="ambient-orb"><div /><div /><div /></div>
+                <span className="section-kicker">{t('ambientSignal')}</span>
+                <strong>{currentPersona.theme === 'fantasy' ? t('astralDrift') : currentPersona.theme === 'horror' ? t('darkMatter') : t('nightCityRain')}</strong>
+                <span className="ambient-caption">{t('adaptiveAudio')}</span>
+              </div>
+              <button className="help-link" type="button"><CircleHelp size={15} /> {t('terminalGuide')} <span>↗</span></button>
+            </aside>
+          </div>
+          <footer className="stage-footer">
+            <span><span className="footer-status" /> {t('allNominal')}</span>
+            <span>NEON_SOUL <span className="footer-slash">/</span> {t('build')}</span>
+            <span>{t('localInstance')} <span className="footer-slash">·</span> <b>{t('safeMode')}</b></span>
+          </footer>
+        </section>
+      </div>
+      {isInjectorOpen && <PersonaInjector locale={locale} onClose={() => setIsInjectorOpen(false)} />}
+      {isSettingsOpen && <DeepSeekSettings locale={locale} onClose={() => setIsSettingsOpen(false)} />}
+    </main>
+  )
+}
+
+export default App
