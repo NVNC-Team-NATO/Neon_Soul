@@ -1,14 +1,15 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   Activity, AudioLines, ChevronDown, CircleHelp, Command, Cpu, Database,
-  Disc3, Fingerprint, Languages, Plus, Radio, Settings2, Shield, Sparkles, Wifi,
+  Disc3, Download, Fingerprint, FolderOpen, Languages, Plus, Radio, Settings2, Shield, Sparkles, Upload, Wifi,
 } from 'lucide-react'
 import { DeepSeekSettings } from './components/DeepSeekSettings'
 import { PersonaInjector } from './components/PersonaInjector'
 import { TerminalWindow } from './components/TerminalWindow'
 import { usePersonaStore } from './store/usePersonaStore'
-import type { PersonaTheme } from './types'
-import { personaStatus, personaSubtitle, systemLogLabel, themeLabel, translate, type Locale } from './i18n'
+import { desktop, type PersistedMemoryState } from './desktop'
+import { getSoulLinkProfile, type PersonaTheme } from './types'
+import { personaStatus, personaSubtitle, soulLinkLabel, systemLogLabel, themeLabel, translate, type Locale } from './i18n'
 
 const HoloAvatar = lazy(() =>
   import('./components/HoloAvatar').then((module) => ({ default: module.HoloAvatar })),
@@ -30,10 +31,72 @@ function App() {
   const personas = usePersonaStore((state) => state.personas)
   const currentPersona = usePersonaStore((state) => state.currentPersona)
   const syncRate = usePersonaStore((state) => state.syncRate)
+  const soulLink = usePersonaStore((state) => state.soulLink)
   const themeConfig = usePersonaStore((state) => state.themeConfig)
   const systemLogs = usePersonaStore((state) => state.systemLogs)
   const syncPersona = usePersonaStore((state) => state.syncPersona)
+  const replacePersistedState = usePersonaStore((state) => state.replacePersistedState)
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
+
+  const persistedState = (): PersistedMemoryState => {
+    const state = usePersonaStore.getState()
+    return {
+      personas: state.personas,
+      currentPersonaId: state.currentPersona.id,
+      syncRate: state.syncRate,
+      messages: state.messages,
+      systemLogs: state.systemLogs,
+      soulLink: state.soulLink,
+    }
+  }
+
+  useEffect(() => {
+    let active = true
+    desktop.load().then((state) => {
+      if (active && state) replacePersistedState(state)
+    }).catch((error: unknown) => console.error('NEON_SOUL memory load failed:', error))
+    return () => { active = false }
+  }, [replacePersistedState])
+
+  useEffect(() => {
+    const save = () => desktop.save(persistedState()).catch((error: unknown) => {
+      console.error('NEON_SOUL memory save failed:', error)
+    })
+    const unsubscribe = usePersonaStore.subscribe(save)
+    return unsubscribe
+  }, [])
+
+  useEffect(() => {
+    desktop.onExportRequest(() => { void desktop.export(persistedState()) })
+  }, [])
+
+  const exportMemory = async () => {
+    try {
+      await desktop.export(persistedState())
+    } catch (error) {
+      console.error('NEON_SOUL memory export failed:', error)
+    }
+  }
+
+  const importMemory = async () => {
+    try {
+      const result = await desktop.import()
+      if (!result.canceled && result.state) replacePersistedState(result.state)
+    } catch (error) {
+      console.error('NEON_SOUL memory import failed:', error)
+      window.alert(t('memoryImportError'))
+    }
+  }
+
+  const openLocalFolder = async () => {
+    const folder = await desktop.chooseFolder()
+    if (folder) await desktop.notify(t('folderSelected'), folder)
+  }
+
+  const selectLocalAudio = async () => {
+    const audio = await desktop.chooseAudio()
+    if (audio) await desktop.notify(t('audioSelected'), audio)
+  }
 
   useEffect(() => {
     window.localStorage.setItem('neon-soul-locale', locale)
@@ -78,6 +141,18 @@ function App() {
             type="button"
           >
             <Settings2 size={19} />
+          </button>
+          <button className="topbar-icon" onClick={() => void importMemory()} title={t('importMemory')} type="button">
+            <Upload size={17} />
+          </button>
+          <button className="topbar-icon" onClick={() => void exportMemory()} title={t('exportMemory')} type="button">
+            <Download size={17} />
+          </button>
+          <button className="topbar-icon" onClick={() => void openLocalFolder()} title={t('openLocalFolder')} type="button">
+            <FolderOpen size={17} />
+          </button>
+          <button className="topbar-icon" onClick={() => void selectLocalAudio()} title={t('selectAudio')} type="button">
+            <AudioLines size={17} />
           </button>
         </div>
       </header>
@@ -155,6 +230,18 @@ function App() {
                       <div><span>{t('neuralSync')}</span><strong>{syncRate}<small>%</small></strong></div>
                       <div className="sync-track"><span style={{ width: `${syncRate}%` }} /></div>
                       <div className="sync-foot"><span><Activity size={13} /> {syncRate < 55 ? t('signalFragmented') : t('coherenceNominal')}</span><span>{t('threshold')}</span></div>
+                    </div>
+                    <div className="soul-link-readout">
+                      <div className="soul-link-heading">
+                        <span>{t('soulLink')}</span>
+                        <strong>{soulLinkLabel(locale, getSoulLinkProfile(soulLink).stage)}</strong>
+                        <b>{soulLink}<small>%</small></b>
+                      </div>
+                      <div className="soul-link-nodes" aria-label={`${t('soulLink')} ${soulLink}%`}>
+                        {Array.from({ length: 6 }, (_, index) => (
+                          <span className={index < Math.max(1, Math.ceil(soulLink / 100 * 6)) ? 'active' : ''} key={index} />
+                        ))}
+                      </div>
                     </div>
                     <div className="construct-stats">
                       <span><i>{t('visualProfile')}</i><b>{themeLabel(locale, currentPersona.theme)}</b></span>

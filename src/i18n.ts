@@ -94,6 +94,15 @@ const translations = {
     toolStatus: 'Neural status',
     toolPersonas: 'Contained personas',
     agentMode: 'AGENT MODE',
+    soulLink: 'SOUL_LINK',
+    soulLinkColdBoot: 'COLD BOOT',
+    soulLinkSignalAcquired: 'SIGNAL ACQUIRED',
+    soulLinkTrustHandshake: 'TRUST HANDSHAKE',
+    soulLinkNeuralResonance: 'NEURAL RESONANCE',
+    soulLinkGhostProtocol: 'GHOST PROTOCOL',
+    soulLinkSoulLinked: 'SOUL LINKED',
+    selectWorkspace: 'CHANGE PROJECT',
+    workspaceSelected: 'LOCAL FILES READY',
     apiSettingsTitle: 'DeepSeek connection',
     apiSettingsEyebrow: 'NEURAL PROVIDER // LOCAL CONFIGURATION',
     apiSettingsDescription: 'Set the provider key and model used by the local AI agent. The key is written to this machine’s .env file and never sent back to the browser.',
@@ -110,6 +119,13 @@ const translations = {
     connectionTestError: 'DeepSeek connection test failed.',
     closeSettings: 'Close DeepSeek settings',
     localOnlyNotice: 'LOCAL ONLY — key stays on this server',
+    importMemory: 'Import memory vault',
+    exportMemory: 'Export memory vault',
+    openLocalFolder: 'Open local folder',
+    selectAudio: 'Select local audio',
+    folderSelected: 'Local folder selected',
+    audioSelected: 'Local audio selected',
+    memoryImportError: 'The selected memory vault could not be imported.',
   },
   zh: {
     appSubtitle: '数字人格收容系统',
@@ -204,6 +220,15 @@ const translations = {
     toolStatus: '神经状态',
     toolPersonas: '已收容人格',
     agentMode: '智能体模式',
+    soulLink: '灵魂链接',
+    soulLinkColdBoot: '冷启动',
+    soulLinkSignalAcquired: '信号接入',
+    soulLinkTrustHandshake: '信任握手',
+    soulLinkNeuralResonance: '神经共振',
+    soulLinkGhostProtocol: '幽灵协议',
+    soulLinkSoulLinked: '灵魂同调',
+    selectWorkspace: '切换项目',
+    workspaceSelected: '本地文件已就绪',
     apiSettingsTitle: 'DeepSeek 接入设置',
     apiSettingsEyebrow: '神经服务 // 本机配置',
     apiSettingsDescription: '设置本地 AI 智能体使用的服务密钥与模型。密钥会写入本机 .env 文件，不会回传到浏览器。',
@@ -220,6 +245,13 @@ const translations = {
     connectionTestError: 'DeepSeek 连接测试失败。',
     closeSettings: '关闭 DeepSeek 设置',
     localOnlyNotice: '仅限本机 — 密钥保留在此服务端',
+    importMemory: '导入记忆收容库',
+    exportMemory: '导出记忆收容库',
+    openLocalFolder: '打开本地文件夹',
+    selectAudio: '选择本地音频',
+    folderSelected: '已选择本地文件夹',
+    audioSelected: '已选择本地音频',
+    memoryImportError: '无法导入所选记忆收容库文件。',
   },
 } as const
 
@@ -236,6 +268,18 @@ export function themeLabel(locale: Locale, theme: 'cyberpunk' | 'fantasy' | 'hor
     horror: 'themeHorror',
   } as const
   return translate(locale, labels[theme])
+}
+
+export function soulLinkLabel(locale: Locale, stage: import('./types').SoulLinkStage): string {
+  const labels = {
+    coldBoot: 'soulLinkColdBoot',
+    signalAcquired: 'soulLinkSignalAcquired',
+    trustHandshake: 'soulLinkTrustHandshake',
+    neuralResonance: 'soulLinkNeuralResonance',
+    ghostProtocol: 'soulLinkGhostProtocol',
+    soulLinked: 'soulLinkSoulLinked',
+  } as const
+  return translate(locale, labels[stage])
 }
 
 export function personaStatus(locale: Locale, status: string): string {
@@ -275,5 +319,17 @@ export function systemLogLabel(locale: Locale, entry: string): string {
   if (entry.startsWith('PROTOCOL OVERWRITE // ')) return `覆写协议 // ${entry.slice(22)}`
   if (entry.startsWith('NEURAL HANDSHAKE // ')) return `神经握手 // ${entry.slice(20)}`
   if (entry === 'HOLOGRAM PROJECTION // IMAGE MAPPED') return '全息投影 // 立绘已映射'
+  if (entry.startsWith('SOUL_LINK // ')) {
+    const stages = {
+      COLDBOOT: 'coldBoot',
+      SIGNALACQUIRED: 'signalAcquired',
+      TRUSTHANDSHAKE: 'trustHandshake',
+      NEURALRESONANCE: 'neuralResonance',
+      GHOSTPROTOCOL: 'ghostProtocol',
+      SOULLINKED: 'soulLinked',
+    } as const
+    const stage = stages[entry.slice(13) as keyof typeof stages]
+    return stage ? `灵魂链接 // ${soulLinkLabel(locale, stage)}` : entry
+  }
   return entry
 }

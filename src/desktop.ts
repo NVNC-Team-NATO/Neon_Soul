@@ -1,0 +1,92 @@
+import type { Persona, TerminalMessage } from './types'
+
+export interface PersistedMemoryState {
+  personas: Persona[]
+  currentPersonaId: string
+  syncRate: number
+  messages: TerminalMessage[]
+  systemLogs: string[]
+  soulLink?: number
+}
+
+interface NeonSoulDesktop {
+  isElectron: boolean
+  loadState: () => Promise<PersistedMemoryState | null>
+  saveState: (state: PersistedMemoryState) => Promise<{ saved: boolean }>
+  exportState: (state: PersistedMemoryState) => Promise<{ canceled: boolean; filePath?: string }>
+  importState: () => Promise<{ canceled: boolean; state?: PersistedMemoryState }>
+  chooseImage: () => Promise<string | null>
+  chooseAudio: () => Promise<string | null>
+  chooseFolder: () => Promise<string | null>
+  getWorkspace: () => Promise<WorkspaceInfo>
+  selectWorkspace: () => Promise<WorkspaceInfo>
+  listWorkspaceFiles: (relativePath?: string) => Promise<{ files: WorkspaceEntry[] }>
+  readWorkspaceFile: (relativePath: string) => Promise<{ path: string; content: string }>
+  writeWorkspaceFile: (relativePath: string, content: string) => Promise<{ path: string; written: boolean }>
+  runWorkspaceCommand: (command: string) => Promise<{ exitCode: number | null; output: string }>
+  notify: (title: string, body: string) => Promise<void>
+  onExportRequest: (callback: () => void) => void
+}
+
+export interface WorkspaceInfo {
+  selected: boolean
+  root: string | null
+  roots?: string[]
+}
+
+export interface WorkspaceEntry {
+  name: string
+  path: string
+  type: 'directory' | 'file' | 'other'
+}
+
+declare global {
+  interface Window {
+    neonSoulDesktop?: NeonSoulDesktop
+  }
+}
+
+const browserStorageKey = 'neon-soul-memory-state'
+
+export const desktop = {
+  get isElectron() {
+    return Boolean(window.neonSoulDesktop?.isElectron)
+  },
+  async load(): Promise<PersistedMemoryState | null> {
+    if (window.neonSoulDesktop) return window.neonSoulDesktop.loadState()
+    const saved = window.localStorage.getItem(browserStorageKey)
+    return saved ? JSON.parse(saved) as PersistedMemoryState : null
+  },
+  async save(state: PersistedMemoryState) {
+    if (window.neonSoulDesktop) return window.neonSoulDesktop.saveState(state)
+    window.localStorage.setItem(browserStorageKey, JSON.stringify(state))
+    return { saved: true }
+  },
+  export: (state: PersistedMemoryState) =>
+    window.neonSoulDesktop?.exportState(state) ?? Promise.resolve({ canceled: true }),
+  import: () =>
+    window.neonSoulDesktop?.importState() ?? Promise.resolve({ canceled: true }),
+  chooseImage: () => window.neonSoulDesktop?.chooseImage() ?? Promise.resolve(null),
+  chooseAudio: () => window.neonSoulDesktop?.chooseAudio() ?? Promise.resolve(null),
+  chooseFolder: () => window.neonSoulDesktop?.chooseFolder() ?? Promise.resolve(null),
+  getWorkspace: () => window.neonSoulDesktop?.getWorkspace() ?? Promise.resolve({ selected: false, root: null }),
+  selectWorkspace: () => window.neonSoulDesktop?.selectWorkspace() ?? Promise.resolve({ selected: false, root: null }),
+  listWorkspaceFiles: (relativePath?: string) => {
+    if (!window.neonSoulDesktop) return Promise.reject(new Error('Workspace tools require the desktop app.'))
+    return window.neonSoulDesktop.listWorkspaceFiles(relativePath)
+  },
+  readWorkspaceFile: (relativePath: string) => {
+    if (!window.neonSoulDesktop) return Promise.reject(new Error('Workspace tools require the desktop app.'))
+    return window.neonSoulDesktop.readWorkspaceFile(relativePath)
+  },
+  writeWorkspaceFile: (relativePath: string, content: string) => {
+    if (!window.neonSoulDesktop) return Promise.reject(new Error('Workspace tools require the desktop app.'))
+    return window.neonSoulDesktop.writeWorkspaceFile(relativePath, content)
+  },
+  runWorkspaceCommand: (command: string) => {
+    if (!window.neonSoulDesktop) return Promise.reject(new Error('Workspace tools require the desktop app.'))
+    return window.neonSoulDesktop.runWorkspaceCommand(command)
+  },
+  notify: (title: string, body: string) => window.neonSoulDesktop?.notify(title, body) ?? Promise.resolve(),
+  onExportRequest: (callback: () => void) => window.neonSoulDesktop?.onExportRequest(callback),
+}

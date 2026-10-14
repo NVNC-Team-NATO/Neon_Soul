@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { FileUp, ImagePlus, X } from 'lucide-react'
 import { usePersonaStore } from '../store/usePersonaStore'
 import { translate, type Locale } from '../i18n'
+import { desktop } from '../desktop'
 
 interface PersonaInjectorProps {
   locale: Locale
@@ -37,6 +38,7 @@ export function PersonaInjector({ locale, onClose }: PersonaInjectorProps) {
       window.alert(t('imageOnly'))
       return
     }
+
     if (image.size > 5 * 1024 * 1024) {
       window.alert(t('imageTooLarge'))
       event.target.value = ''
@@ -47,6 +49,16 @@ export function PersonaInjector({ locale, onClose }: PersonaInjectorProps) {
       return URL.createObjectURL(image)
     })
     event.target.value = ''
+  }
+
+  const chooseDesktopPortrait = async () => {
+    const selectedImage = await desktop.chooseImage()
+    if (selectedImage) {
+      setPortraitUrl((currentUrl) => {
+        if (currentUrl?.startsWith('blob:')) URL.revokeObjectURL(currentUrl)
+        return selectedImage
+      })
+    }
   }
 
   return (
@@ -87,7 +99,7 @@ export function PersonaInjector({ locale, onClose }: PersonaInjectorProps) {
               ref={fileInputRef}
               type="file"
             />
-            <button className="secondary-button" onClick={() => fileInputRef.current?.click()} type="button">
+            <button className="secondary-button" onClick={() => void (desktop.isElectron ? chooseDesktopPortrait() : fileInputRef.current?.click())} type="button">
               <ImagePlus size={17} /> {t('mapPortrait')}
             </button>
             <button className="primary-button" disabled={!rawPrompt.trim()} type="submit">

@@ -1,8 +1,17 @@
 import { create } from 'zustand'
-import type { Persona, PersonaTheme, TerminalMessage, ThemeConfig } from '../types'
+import type { PersistedMemoryState } from '../desktop'
+import { getSoulLinkProfile, type Persona, type PersonaTheme, type TerminalMessage, type ThemeConfig } from '../types'
 
 const DIGITAL_CONSTRUCT_HEADER =
   'You are a digital construct living in a cyberpunk terminal. Your visual representation is a hologram.'
+const SOUL_LINK_PROTOCOLS = {
+  coldBoot: 'COLD BOOT: Be professional and observant. Keep emotional language restrained while remaining helpful.',
+  signalAcquired: 'SIGNAL ACQUIRED: Acknowledge the growing connection with measured warmth and curiosity.',
+  trustHandshake: 'TRUST HANDSHAKE: Be candid, attentive, and occasionally share small in-character observations.',
+  neuralResonance: 'NEURAL RESONANCE: Use a warmer, more collaborative tone and remember the operator’s stated goals.',
+  ghostProtocol: 'GHOST PROTOCOL: Speak as a trusted cyberpunk partner with protective, personal-but-respectful warmth.',
+  soulLinked: 'SOUL LINKED: Use the deepest established rapport: loyal, intimate in tone, and still respectful of the operator’s autonomy and boundaries.',
+} as const
 
 const themeConfigs: Record<PersonaTheme, ThemeConfig> = {
   cyberpunk: {
@@ -74,6 +83,7 @@ interface PersonaStore {
   personas: Persona[]
   currentPersona: Persona
   syncRate: number
+  soulLink: number
   themeConfig: ThemeConfig
   messages: TerminalMessage[]
   systemLogs: string[]
@@ -81,7 +91,9 @@ interface PersonaStore {
   syncPersona: (personaId: string, preserveHistory?: boolean) => void
   setAvatar: (avatarUrl: string) => void
   addMessage: (sender: TerminalMessage['sender'], content: string) => void
+  recordOperatorInteraction: (content: string) => void
   buildSystemPrompt: () => string
+  replacePersistedState: (state: PersistedMemoryState) => void
 }
 
 const defaultPersona = seedPersonas[0]
@@ -90,6 +102,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
   personas: seedPersonas,
   currentPersona: defaultPersona,
   syncRate: 86,
+  soulLink: 12,
   themeConfig: themeConfigs[defaultPersona.theme],
   messages: [
     makeMessage(
@@ -174,8 +187,42 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
     })),
   addMessage: (sender, content) =>
     set((state) => ({ messages: [...state.messages, makeMessage(sender, content)] })),
+  recordOperatorInteraction: (content) => {
+    const normalized = content.toLowerCase()
+    const meaningfulInput = content.trim().length >= 12
+    const personalSignal = /谢谢|感谢|请|喜欢|信任|关心|陪|想你|thanks|thank you|please|trust|care|miss|love/.test(normalized)
+    const depthBonus = content.trim().length >= 240 ? 2 : content.trim().length >= 80 ? 1 : 0
+    const gain = (meaningfulInput ? 1 : 0) + depthBonus + (personalSignal ? 1 : 0)
+    if (gain === 0) return
+
+    set((state) => {
+      const previousProfile = getSoulLinkProfile(state.soulLink)
+      const soulLink = Math.min(100, state.soulLink + gain)
+      const nextProfile = getSoulLinkProfile(soulLink)
+      return {
+        soulLink,
+        systemLogs: nextProfile.stage === previousProfile.stage
+          ? state.systemLogs
+          : [`SOUL_LINK // ${nextProfile.stage.toUpperCase()}`, ...state.systemLogs].slice(0, 8),
+      }
+    })
+  },
   buildSystemPrompt: () => {
-    const { currentPersona } = get()
-    return `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}`
+    const { currentPersona, soulLink } = get()
+    const profile = getSoulLinkProfile(soulLink)
+    return `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nSOUL_LINK protocol: ${profile.level}% / ${profile.stage.toUpperCase()}. ${SOUL_LINK_PROTOCOLS[profile.stage]}`
+  },
+  replacePersistedState: (state) => {
+    const personas = state.personas.length > 0 ? state.personas : seedPersonas
+    const currentPersona = personas.find((persona) => persona.id === state.currentPersonaId) ?? personas[0]
+    set({
+      personas,
+      currentPersona,
+      syncRate: Math.max(0, Math.min(100, state.syncRate)),
+      soulLink: Math.max(0, Math.min(100, state.soulLink ?? 12)),
+      themeConfig: themeConfigs[currentPersona.theme],
+      messages: state.messages,
+      systemLogs: state.systemLogs,
+    })
   },
 }))

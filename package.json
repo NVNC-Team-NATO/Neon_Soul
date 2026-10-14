@@ -1,12 +1,17 @@
 {
   "name": "neon-soul",
+  "productName": "NEON_SOUL",
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
-    "dev": "concurrently -k \"tsx watch server/index.ts\" \"vite\"",
-    "build": "tsc -b && tsc -p tsconfig.server.json && vite build",
-    "start": "node dist-server/server/index.js",
+    "dev": "npm run build:backend && concurrently -k \"tsc -p tsconfig.server.json --watch --preserveWatchOutput\" \"vite\" \"wait-on http-get://127.0.0.1:5173 && electron . --dev\"",
+    "build:backend": "tsc -p tsconfig.server.json",
+    "build": "tsc -b && npm run build:backend && vite build",
+    "start": "electron .",
+    "start:server": "node dist-server/server/index.js",
+    "dist": "npm run build && electron-builder",
     "preview": "vite preview",
     "lint": "eslint ."
   },
@@ -35,11 +40,30 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "concurrently": "^9.2.1",
+    "electron": "^38.1.2",
+    "electron-builder": "^26.0.12",
     "globals": "^16.4.0",
     "tailwindcss": "^4.1.13",
     "typescript": "~5.9.2",
     "typescript-eslint": "^8.44.0",
     "tsx": "^4.20.5",
-    "vite": "^7.1.5"
+    "vite": "^7.1.5",
+    "wait-on": "^8.0.4"
+  },
+  "build": {
+    "appId": "com.neonsoul.app",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-server/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    }
   }
 }

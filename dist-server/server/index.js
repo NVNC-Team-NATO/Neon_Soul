@@ -1,22 +1,29 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express from 'express';
 import OpenAI from 'openai';
 import { existsSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 const app = express();
-const port = Number(process.env.PORT ?? 3001);
-const host = process.env.HOST ?? '127.0.0.1';
+let configPath = resolve(process.env.NEON_SOUL_CONFIG_PATH ?? resolve(process.cwd(), '.env'));
+dotenv.config({ path: configPath });
 let model = process.env.DEEPSEEK_MODEL ?? 'deepseek-chat';
 let apiKey = process.env.DEEPSEEK_API_KEY;
 const digitalConstructHeader = 'You are a digital construct living in a cyberpunk terminal. Your visual representation is a hologram.';
 const agentInstructions = `
 
 You are the NEON_SOUL persona agent. You may use the provided tools to inspect the local memory vault,
-check synchronization status, or switch to another contained persona. Only switch when the operator
-explicitly asks you to switch or load a persona. Never claim a tool action succeeded until its tool
-result confirms it. Keep the persona voice and reply in the operator's language when practical.
+check synchronization status, switch to another contained persona, or work in a project folder the
+operator selects. Workspace tools can only access that selected folder. Use workspace_status before
+project work, then inspect directories before reading files. Ask for the operator's intent before
+writing files or running commands; the application shows a separate confirmation for every write and
+command. When the workspace is active, you do have direct access to that project through workspace
+tools: never claim that files must be uploaded or that you cannot inspect the active project. For any
+request about project code, files, folders, or workspace contents, call list_workspace_files with "."
+before responding. Never claim a tool action succeeded until its tool result confirms it. Keep the
+persona voice and reply in the operator's language when practical.
 `;
 const agentTools = [
     {
@@ -48,6 +55,68 @@ const agentTools = [
             },
         },
     },
+    {
+        type: 'function',
+        function: {
+            name: 'workspace_status',
+            description: 'Check whether the operator has selected a project folder for agent access.',
+            parameters: { type: 'object', properties: {}, additionalProperties: false },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'list_workspace_files',
+            description: 'List files and folders directly inside a relative directory in the selected project folder. Inspect before reading or editing.',
+            parameters: {
+                type: 'object',
+                properties: { path: { type: 'string', description: 'Relative directory path, or "." for the project root.' } },
+                additionalProperties: false,
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'read_workspace_file',
+            description: 'Read a UTF-8 text file inside the selected project folder.',
+            parameters: {
+                type: 'object',
+                properties: { path: { type: 'string', description: 'Relative file path inside the selected project folder.' } },
+                required: ['path'],
+                additionalProperties: false,
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'write_workspace_file',
+            description: 'Create or replace a UTF-8 file in the selected project folder. The app asks the operator to approve each write.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    path: { type: 'string', description: 'Relative file path inside the selected project folder.' },
+                    content: { type: 'string', description: 'Complete new UTF-8 file content, up to 24 KB.' },
+                },
+                required: ['path', 'content'],
+                additionalProperties: false,
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'run_workspace_command',
+            description: 'Run a PowerShell command with the selected project folder as its working directory. The app asks the operator to approve every command.',
+            parameters: {
+                type: 'object',
+                properties: { command: { type: 'string', description: 'PowerShell command to run, up to 4,000 characters.' } },
+                required: ['command'],
+                additionalProperties: false,
+            },
+        },
+    },
 ];
 const toolNames = new Set(agentTools.flatMap((tool) => tool.type === 'function' ? [tool.function.name] : []));
 const createDeepSeekClient = () => new OpenAI({
@@ -68,10 +137,9 @@ const isLocalOrigin = (origin) => {
     }
 };
 const saveLocalConfiguration = async (newApiKey, newModel) => {
-    const envPath = resolve(process.cwd(), '.env');
     let existingConfig = '';
     try {
-        existingConfig = await readFile(envPath, 'utf8');
+        existingConfig = await readFile(configPath, 'utf8');
     }
     catch (error) {
         if (!isRecord(error) || error.code !== 'ENOENT')
@@ -89,15 +157,15 @@ const saveLocalConfiguration = async (newApiKey, newModel) => {
             ? updatedConfig.replace(matcher, entry)
             : `${updatedConfig}${updatedConfig && !updatedConfig.endsWith('\n') ? '\n' : ''}${entry}\n`;
     }
-    const temporaryPath = `${envPath}.${process.pid}.tmp`;
+    const temporaryPath = `${configPath}.${process.pid}.tmp`;
     await writeFile(temporaryPath, updatedConfig, { encoding: 'utf8', mode: 0o600 });
-    await rename(temporaryPath, envPath);
+    await rename(temporaryPath, configPath);
 };
 function isRecord(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 function parseChatMessages(value) {
-    if (!Array.isArray(value) || value.length > 40)
+    if (!Array.isArray(value) || value.length > 200)
         return null;
     const parsed = [];
     let totalLength = 0;
@@ -132,7 +200,7 @@ function parseChatMessages(value) {
                         typeof name !== 'string' ||
                         !toolNames.has(name) ||
                         typeof args !== 'string' ||
-                        args.length > 2000) {
+                        args.length > 30_000) {
                         return null;
                     }
                     toolCalls.push({ id, type: 'function', function: { name, arguments: args } });
@@ -161,7 +229,7 @@ function parseChatMessages(value) {
         else {
             return null;
         }
-        if (totalLength > 30_000)
+        if (totalLength > 120_000)
             return null;
     }
     if (parsed.length === 0 || parsed[parsed.length - 1].role !== 'user' && parsed[parsed.length - 1].role !== 'tool') {
@@ -170,7 +238,7 @@ function parseChatMessages(value) {
     return parsed;
 }
 app.disable('x-powered-by');
-app.use(express.json({ limit: '64kb' }));
+app.use(express.json({ limit: '1mb' }));
 app.get('/api/health', (_request, response) => {
     response.json({ configured: Boolean(apiKey), model });
 });
@@ -242,7 +310,11 @@ app.post('/api/chat', async (request, response, next) => {
         response.status(400).json({ error: 'The persona system prompt is missing or too long.' });
         return;
     }
-    const messages = parseChatMessages(body.messages);
+    const workspaceActive = body.workspaceActive === true;
+    const fallbackOperatorInput = typeof body.operatorInput === 'string' && body.operatorInput.length <= 8_000
+        ? body.operatorInput
+        : null;
+    const messages = parseChatMessages(body.messages) ?? (fallbackOperatorInput ? [{ role: 'user', content: fallbackOperatorInput }] : null);
     if (!messages) {
         response.status(400).json({ error: 'The conversation is invalid or exceeds the supported context length.' });
         return;
@@ -251,15 +323,25 @@ app.post('/api/chat', async (request, response, next) => {
         ? body.systemPrompt
         : `${digitalConstructHeader}\n\n${body.systemPrompt}`;
     const localeHint = body.locale === 'zh' ? '\n\nReply in Simplified Chinese unless the operator requests another language.' : '';
+    const workspaceHint = workspaceActive
+        ? '\n\nWORKSPACE STATUS: ACTIVE. Local files are directly available through workspace tools. Call list_workspace_files with "." to see the virtual roots CURRENT_PROJECT, Desktop, Documents, and Downloads; then use paths such as "Desktop/example.txt". Inspect them instead of asking for uploads or claiming that access is unavailable.'
+        : '\n\nWORKSPACE STATUS: INACTIVE. Explain that the desktop app must be used to access the local project folder.';
+    const latestOperatorMessage = [...messages].reverse().find((message) => message.role === 'user');
+    const shouldInspectWorkspace = workspaceActive &&
+        latestOperatorMessage?.role === 'user' &&
+        typeof latestOperatorMessage.content === 'string' &&
+        /(?:文件|代码|项目|目录|工作区|桌面|文档|下载|file|code|project|folder|workspace|desktop|documents|downloads)/i.test(latestOperatorMessage.content);
     try {
         const completion = await createDeepSeekClient().chat.completions.create({
             model,
             messages: [
-                { role: 'system', content: `${systemPrompt}${agentInstructions}${localeHint}` },
+                { role: 'system', content: `${systemPrompt}${agentInstructions}${localeHint}${workspaceHint}` },
                 ...messages,
             ],
             tools: agentTools,
-            tool_choice: 'auto',
+            tool_choice: shouldInspectWorkspace
+                ? { type: 'function', function: { name: 'list_workspace_files' } }
+                : 'auto',
             max_tokens: 1200,
         });
         const assistantMessage = completion.choices[0]?.message;
@@ -291,12 +373,36 @@ app.use((error, _request, response, next) => {
     }
     response.status(502).json({ error: 'DeepSeek could not complete the request. Check the server log and try again.' });
 });
-const webRoot = resolve(process.cwd(), 'dist');
-if (existsSync(webRoot)) {
-    app.use(express.static(webRoot));
-    app.get('/{*path}', (_request, response) => response.sendFile(resolve(webRoot, 'index.html')));
+export function startServer(options = {}) {
+    const host = options.host ?? process.env.HOST ?? '127.0.0.1';
+    const port = options.port ?? Number(process.env.PORT ?? 3001);
+    configPath = resolve(options.configPath ?? configPath);
+    if (options.webRoot && existsSync(options.webRoot)) {
+        const webRoot = resolve(options.webRoot);
+        app.use(express.static(webRoot));
+        app.get('/{*path}', (_request, response) => response.sendFile(resolve(webRoot, 'index.html')));
+    }
+    return new Promise((resolveServer, reject) => {
+        const server = app.listen(port, host);
+        server.once('error', reject);
+        server.once('listening', () => {
+            const address = server.address();
+            if (!address || typeof address === 'string') {
+                server.close();
+                reject(new Error('The NEON_SOUL API did not bind to a TCP port.'));
+                return;
+            }
+            const url = `http://${host}:${address.port}`;
+            console.log(`NEON_SOUL API listening on ${url}`);
+            console.log(`DeepSeek model: ${model}${apiKey ? '' : ' (API key not configured)'}`);
+            resolveServer({ server, url });
+        });
+    });
 }
-app.listen(port, host, () => {
-    console.log(`NEON_SOUL API listening on http://${host}:${port}`);
-    console.log(`DeepSeek model: ${model}${apiKey ? '' : ' (API key not configured)'}`);
-});
+const isDirectRun = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+if (isDirectRun) {
+    startServer({ webRoot: resolve(process.cwd(), 'dist') }).catch((error) => {
+        console.error('Failed to start the NEON_SOUL API:', error);
+        process.exitCode = 1;
+    });
+}

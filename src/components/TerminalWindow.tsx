@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowUp, AudioLines, LoaderCircle, Paperclip, ShieldCheck, Wrench } from 'lucide-react'
+import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ShieldCheck, Wrench } from 'lucide-react'
+import { desktop } from '../desktop'
 import { usePersonaStore } from '../store/usePersonaStore'
 import { translate, type Locale } from '../i18n'
 import type { Persona, TerminalMessage } from '../types'
@@ -32,10 +33,18 @@ async function requestAgent(
   turns: AgentTurn[],
   locale: Locale,
 ): Promise<AgentReply> {
+  const workspace = await desktop.getWorkspace()
+  const latestOperatorTurn = [...turns].reverse().find((turn) => turn.role === 'user')
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ systemPrompt, messages: turns, locale }),
+    body: JSON.stringify({
+      systemPrompt,
+      messages: turns,
+      locale,
+      workspaceActive: workspace.selected,
+      operatorInput: latestOperatorTurn?.role === 'user' ? latestOperatorTurn.content : undefined,
+    }),
   })
 
   const result: unknown = await response.json()
@@ -68,7 +77,12 @@ async function requestAgent(
   return { content: result.content, toolCalls }
 }
 
-function runLocalTool(call: AgentToolCall): string {
+function truncateToolResult(value: string): string {
+  const maximumLength = 2_800
+  return value.length > maximumLength ? `${value.slice(0, maximumLength)}\n[Tool output truncated]` : value
+}
+
+async function runLocalTool(call: AgentToolCall): Promise<string> {
   const agentStore = usePersonaStore.getState()
   let args: Record<string, unknown>
   try {
@@ -107,6 +121,47 @@ function runLocalTool(call: AgentToolCall): string {
     return JSON.stringify({ success: true, activePersona: target.name, theme: target.theme })
   }
 
+  if (call.function.name === 'workspace_status') {
+    return JSON.stringify(await desktop.getWorkspace())
+  }
+
+  if (call.function.name === 'list_workspace_files') {
+    const relativePath = args.path === undefined ? '.' : args.path
+    if (typeof relativePath !== 'string') return JSON.stringify({ error: 'path must be a string.' })
+    return JSON.stringify(await desktop.listWorkspaceFiles(relativePath))
+  }
+
+  if (call.function.name === 'read_workspace_file') {
+    if (typeof args.path !== 'string') return JSON.stringify({ error: 'path is required.' })
+    const approved = window.confirm(
+      `Allow NEON_SOUL to read this file and provide its content to the AI?\n\n${args.path}`,
+    )
+    if (!approved) return JSON.stringify({ canceled: true, message: 'The operator denied this file read.' })
+    const result = await desktop.readWorkspaceFile(args.path)
+    return truncateToolResult(JSON.stringify(result))
+  }
+
+  if (call.function.name === 'write_workspace_file') {
+    if (typeof args.path !== 'string' || typeof args.content !== 'string') {
+      return JSON.stringify({ error: 'path and content are required.' })
+    }
+    if (args.content.length > 24_000) return JSON.stringify({ error: 'File content exceeds the 24 KB agent limit.' })
+    const approved = window.confirm(
+      `Allow NEON_SOUL to write this file?\n\n${args.path}\n\nThis will replace any existing content.`,
+    )
+    if (!approved) return JSON.stringify({ canceled: true, message: 'The operator denied this file write.' })
+    return JSON.stringify(await desktop.writeWorkspaceFile(args.path, args.content))
+  }
+
+  if (call.function.name === 'run_workspace_command') {
+    if (typeof args.command !== 'string') return JSON.stringify({ error: 'command is required.' })
+    const approved = window.confirm(
+      `Allow NEON_SOUL to run this PowerShell command in the selected project folder?\n\n${args.command}`,
+    )
+    if (!approved) return JSON.stringify({ canceled: true, message: 'The operator denied this command.' })
+    return truncateToolResult(JSON.stringify(await desktop.runWorkspaceCommand(args.command)))
+  }
+
   return JSON.stringify({ error: 'This tool is not available.' })
 }
 
@@ -126,18 +181,38 @@ function displayMessage(message: TerminalMessage, locale: Locale, currentName: s
   return message.content
 }
 
+function requestedWorkspaceDirectory(message: string): string | null {
+  if (/(?:桌面|desktop)/i.test(message)) return 'Desktop'
+  if (/(?:文档|documents?)/i.test(message)) return 'Documents'
+  if (/(?:下载|downloads?)/i.test(message)) return 'Downloads'
+  if (/(?:项目|代码|工作区|project|code|workspace)/i.test(message)) return 'CURRENT_PROJECT'
+  return null
+}
+
+function isDirectoryListingRequest(message: string): boolean {
+  return /(?:查看|列出|有哪些|目录|文件|list|show|files?|folder)/i.test(message)
+}
+
+function formatWorkspaceListing(directory: string, files: Awaited<ReturnType<typeof desktop.listWorkspaceFiles>>['files']): string {
+  const lines = files.slice(0, 100).map((file) => `${file.type === 'directory' ? '[DIR]' : '[FILE]'} ${file.path}`)
+  const truncated = files.length > lines.length ? '\n[Output truncated after 100 entries]' : ''
+  return `LOCAL DIRECTORY SCAN // ${directory}\n${lines.join('\n') || '[EMPTY DIRECTORY]'}${truncated}`
+}
+
 export function TerminalWindow({ locale }: TerminalWindowProps) {
   const [draft, setDraft] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [agentWorking, setAgentWorking] = useState(false)
   const [agentState, setAgentState] = useState<'checking' | 'ready' | 'missing' | 'offline'>('checking')
   const [errorMessage, setErrorMessage] = useState('')
+  const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null)
   const messageEndRef = useRef<HTMLDivElement>(null)
   const sendingRef = useRef(false)
   const messages = usePersonaStore((state) => state.messages)
   const currentPersona = usePersonaStore((state) => state.currentPersona)
   const buildSystemPrompt = usePersonaStore((state) => state.buildSystemPrompt)
   const addMessage = usePersonaStore((state) => state.addMessage)
+  const recordOperatorInteraction = usePersonaStore((state) => state.recordOperatorInteraction)
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
 
   useEffect(() => {
@@ -166,6 +241,22 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
   }, [])
 
   useEffect(() => {
+    desktop.getWorkspace()
+      .then((workspace) => setWorkspaceRoot(workspace.root))
+      .catch((error: unknown) => console.error('NEON_SOUL workspace lookup failed:', error))
+  }, [])
+
+  const selectWorkspace = async () => {
+    try {
+      const workspace = await desktop.selectWorkspace()
+      setWorkspaceRoot(workspace.root)
+    } catch (error) {
+      console.error('NEON_SOUL workspace selection failed:', error)
+      setErrorMessage(error instanceof Error ? error.message : t('agentRequestError'))
+    }
+  }
+
+  useEffect(() => {
     messageEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, isSending, agentWorking, errorMessage])
 
@@ -178,16 +269,29 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
     setAgentWorking(false)
     setErrorMessage('')
 
-    const conversation: AgentTurn[] = messages.map((message) => ({
-      role: message.sender === 'operator' ? 'user' : 'assistant',
-      content: message.content,
-    }))
-    conversation.push({ role: 'user', content: payload })
+    const conversation: AgentTurn[] = [{ role: 'user', content: payload }]
     addMessage('operator', payload)
+    recordOperatorInteraction(payload)
     setDraft('')
 
     try {
-      let reply = await requestAgent(buildSystemPrompt(), conversation, locale)
+      const requestedDirectory = requestedWorkspaceDirectory(payload)
+      let workspaceListing = ''
+      if (requestedDirectory) {
+        try {
+          const result = await desktop.listWorkspaceFiles(requestedDirectory)
+          if (isDirectoryListingRequest(payload)) {
+            addMessage('construct', formatWorkspaceListing(requestedDirectory, result.files))
+            return
+          }
+          const listing = JSON.stringify(result.files.slice(0, 100)).slice(0, 6_000)
+          workspaceListing = `\n\nThe operator requested ${requestedDirectory}. The local application already listed this directory:\n${listing}\nAnswer from this listing, then offer to inspect a selected text file.`
+        } catch (error) {
+          console.error('NEON_SOUL workspace listing failed:', error)
+        }
+      }
+
+      let reply = await requestAgent(`${buildSystemPrompt()}${workspaceListing}`, conversation, locale)
       let toolRounds = 0
 
       while (reply.toolCalls.length > 0) {
@@ -201,7 +305,7 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
         })
 
         for (const toolCall of reply.toolCalls) {
-          const toolResult = runLocalTool(toolCall)
+          const toolResult = await runLocalTool(toolCall)
           conversation.push({ role: 'tool', tool_call_id: toolCall.id, content: toolResult })
         }
         setAgentWorking(false)
@@ -238,6 +342,14 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
         <div className={`terminal-header-right ${agentState === 'ready' ? 'agent-connected' : 'agent-disconnected'}`}>
           <ShieldCheck size={16} /> {connectionLabel}
         </div>
+        <button
+          className={`workspace-button ${workspaceRoot ? 'workspace-selected' : ''}`}
+          onClick={() => void selectWorkspace()}
+          title={workspaceRoot ?? t('selectWorkspace')}
+          type="button"
+        >
+          <FolderOpen size={14} /> {workspaceRoot ? t('workspaceSelected') : t('selectWorkspace')}
+        </button>
       </div>
       <div className="conversation" aria-live="polite">
         <div className="conversation-date">{t('today')} 03:42:19</div>
