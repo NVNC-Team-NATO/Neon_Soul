@@ -10,7 +10,7 @@ const initialState = usePersonaStore.getInitialState()
 
 function savedState(overrides: Partial<PersistedMemoryState> = {}): PersistedMemoryState {
   return {
-    personas: initialState.personas.filter(({ id }) => id !== 'argnori'),
+    personas: initialState.personas.filter(({ id }) => id !== 'nori'),
     currentPersonaId: 'seraphine',
     syncRate: 64,
     soulLink: 31,
@@ -20,17 +20,17 @@ function savedState(overrides: Partial<PersistedMemoryState> = {}): PersistedMem
   }
 }
 
-describe('ARGNori persona compatibility', () => {
+describe('Nori persona compatibility', () => {
   afterEach(() => usePersonaStore.setState(initialState, true))
 
   test('keeps the three original roles and the default selection', () => {
     assert.deepEqual(initialState.personas.slice(0, 3).map(({ id }) => id), ['nyx-07', 'seraphine', 'the-hollow'])
     assert.equal(initialState.currentPersona.id, 'nyx-07')
-    assert.equal(initialState.personas.find(({ id }) => id === 'argnori')?.avatarType, 'argnori')
-    assert.equal(initialState.personas.find(({ id }) => id === 'argnori')?.name, 'Nori')
+    assert.equal(initialState.personas.find(({ id }) => id === 'nori')?.avatarType, 'argnori')
+    assert.equal(initialState.personas.find(({ id }) => id === 'nori')?.name, 'Nori')
   })
 
-  test('adds ARGNori to an old save without replacing its selection, history, or custom roles', () => {
+  test('adds Nori to an old save without replacing its selection, history, or custom roles', () => {
     const custom = { ...initialState.personas[0], id: 'custom-pilot', name: 'My pilot', systemPrompt: 'My own personality' }
     const saved = savedState({ personas: [...savedState().personas, custom], currentPersonaId: custom.id })
     usePersonaStore.getState().replacePersistedState(saved)
@@ -42,10 +42,11 @@ describe('ARGNori persona compatibility', () => {
     assert.equal(restored.syncRate, 64)
     assert.equal(restored.soulLink, 31)
     assert.equal(restored.personas.at(-1)?.avatarType, 'argnori')
-    assert.equal(saved.personas.some(({ id }) => id === 'argnori'), false)
+    assert.equal(restored.personas.at(-1)?.id, 'nori')
+    assert.equal(saved.personas.some(({ id }) => id === 'nori'), false)
 
     restored.replacePersistedState({ ...saved, personas: restored.personas })
-    assert.equal(usePersonaStore.getState().personas.filter(({ id }) => id === 'argnori').length, 1)
+    assert.equal(usePersonaStore.getState().personas.filter(({ id }) => id === 'nori').length, 1)
   })
 
   test('repairs a legacy ARGNori binding while retaining its custom details', () => {
@@ -53,27 +54,58 @@ describe('ARGNori persona compatibility', () => {
     const saved = savedState({ personas: [custom], currentPersonaId: custom.id, soulLink: undefined })
     usePersonaStore.getState().replacePersistedState(saved)
     const restored = usePersonaStore.getState()
-    assert.deepEqual(restored.personas, [{ ...custom, avatarType: 'argnori' }])
+    assert.deepEqual(restored.personas, [{ ...custom, id: 'nori', avatarType: 'argnori' }])
+    assert.equal(restored.currentPersona.id, 'nori')
     assert.equal(restored.currentPersona.avatarType, 'argnori')
     assert.deepEqual(restored.messages, saved.messages)
     assert.equal(restored.soulLink, 12)
   })
 
-  test('renames the previous built-in display name without changing the saved identity', () => {
-    const legacy = { ...initialState.personas.at(-1)!, name: 'ARGNori', subtitle: 'LIVE2D COMPANION // ARG SIGNAL' }
+  test('migrates the old built-in id, display name, prompt, and selection to Nori', () => {
+    const legacy = {
+      ...initialState.personas.at(-1)!,
+      id: 'argnori',
+      name: 'ARGNori',
+      subtitle: 'LIVE2D COMPANION // ARG SIGNAL',
+      systemPrompt: initialState.personas.at(-1)!.systemPrompt.replace('你是 Nori，', '你是 ARGNori，'),
+    }
     usePersonaStore.getState().replacePersistedState(savedState({ personas: [legacy], currentPersonaId: 'argnori' }))
     const restored = usePersonaStore.getState()
-    assert.equal(restored.currentPersona.id, 'argnori')
+    assert.equal(restored.currentPersona.id, 'nori')
     assert.equal(restored.currentPersona.name, 'Nori')
     assert.equal(restored.currentPersona.subtitle, 'LIVE2D COMPANION // NORI SIGNAL')
+    assert.equal(restored.currentPersona.systemPrompt, initialState.personas.at(-1)!.systemPrompt)
+    assert.ok(restored.buildSystemPrompt().includes('[[expression:EXACT_NAME]]'))
   })
 
-  test('adds the expression protocol only to ARGNori and preserves expression message metadata', () => {
+  test('merges legacy and current ids once while favoring the current custom persona', () => {
+    const legacy = { ...initialState.personas.at(-1)!, id: 'argnori', name: 'ARGNori', avatarUrl: 'saved-portrait.png' }
+    const current = { ...initialState.personas.at(-1)!, name: 'My Nori', systemPrompt: 'Keep my custom prompt', theme: 'fantasy' as const }
+    const others = savedState().personas
+    const saved = savedState({ personas: [legacy, ...others, current], currentPersonaId: 'argnori' })
+    usePersonaStore.getState().replacePersistedState(saved)
+    const restored = usePersonaStore.getState()
+    assert.equal(restored.personas.length, others.length + 1)
+    assert.equal(restored.personas.filter(({ id }) => id === 'nori').length, 1)
+    assert.equal(restored.personas.some(({ id }) => id === 'argnori'), false)
+    assert.deepEqual(restored.personas.filter(({ id }) => id !== 'nori'), others)
+    assert.deepEqual(restored.currentPersona, { ...current, avatarUrl: legacy.avatarUrl })
+    assert.deepEqual(restored.messages, saved.messages)
+    assert.deepEqual(restored.systemLogs, saved.systemLogs)
+    assert.equal(restored.themeConfig.label, 'ARCANE / VIOLET')
+    assert.equal(saved.personas[0].id, 'argnori')
+
+    restored.replacePersistedState({ ...saved, personas: restored.personas })
+    assert.equal(usePersonaStore.getState().currentPersona.id, 'nori')
+    assert.equal(usePersonaStore.getState().personas.length, others.length + 1)
+  })
+
+  test('adds the expression protocol only to Nori and preserves expression message metadata', () => {
     for (const persona of initialState.personas) {
       usePersonaStore.getState().syncPersona(persona.id, true)
       const prompt = usePersonaStore.getState().buildSystemPrompt()
-      assert.equal(prompt.includes('[[expression:EXACT_NAME]]'), persona.id === 'argnori')
-      if (persona.id === 'argnori') {
+      assert.equal(prompt.includes('[[expression:EXACT_NAME]]'), persona.id === 'nori')
+      if (persona.id === 'nori') {
         for (const { name } of ARGNORI_EXPRESSIONS) assert.ok(prompt.includes(name), name)
       }
     }

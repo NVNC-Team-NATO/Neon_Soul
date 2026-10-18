@@ -37,8 +37,8 @@ const themeConfigs: Record<PersonaTheme, ThemeConfig> = {
   },
 }
 
-const argnoriPersona: Persona = {
-  id: 'argnori',
+const noriPersona: Persona = {
+  id: 'nori',
   name: 'Nori',
   subtitle: 'LIVE2D COMPANION // NORI SIGNAL',
   systemPrompt:
@@ -79,20 +79,28 @@ const seedPersonas: Persona[] = [
     theme: 'horror',
     status: 'CONTAINED',
   },
-  argnoriPersona,
+  noriPersona,
 ]
 
-function ensureArgnoriPersona(personas: Persona[]): Persona[] {
-  if (!personas.some((persona) => persona.id === argnoriPersona.id)) {
-    return [...personas, argnoriPersona]
+function ensureNoriPersona(personas: Persona[]): Persona[] {
+  const currentIndex = personas.findIndex((persona) => persona.id === noriPersona.id)
+  const legacyIndex = personas.findIndex((persona) => persona.id === 'argnori')
+  const selectedIndex = currentIndex >= 0 ? currentIndex : legacyIndex
+  if (selectedIndex < 0) return [...personas, noriPersona]
+
+  const saved = { ...personas[legacyIndex], ...personas[selectedIndex] }
+  const nori: Persona = {
+    ...saved,
+    id: noriPersona.id,
+    avatarType: 'argnori',
+    name: saved.name === 'ARGNori' ? noriPersona.name : saved.name,
+    subtitle: saved.subtitle === 'LIVE2D COMPANION // ARG SIGNAL' ? noriPersona.subtitle : saved.subtitle,
+    systemPrompt: saved.systemPrompt === noriPersona.systemPrompt.replace('你是 Nori，', '你是 ARGNori，')
+      ? noriPersona.systemPrompt
+      : saved.systemPrompt,
   }
-  return personas.map((persona) =>
-    persona.id === argnoriPersona.id ? {
-      ...persona,
-      avatarType: 'argnori',
-      name: persona.name === 'ARGNori' ? argnoriPersona.name : persona.name,
-      subtitle: persona.subtitle === 'LIVE2D COMPANION // ARG SIGNAL' ? argnoriPersona.subtitle : persona.subtitle,
-    } : persona,
+  return personas.flatMap((persona, index) =>
+    index === selectedIndex ? [nori] : persona.id === noriPersona.id || persona.id === 'argnori' ? [] : [persona],
   )
 }
 
@@ -242,13 +250,14 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
     const { currentPersona, soulLink } = get()
     const profile = getSoulLinkProfile(soulLink)
     const prompt = `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nSOUL_LINK protocol: ${profile.level}% / ${profile.stage.toUpperCase()}. ${SOUL_LINK_PROTOCOLS[profile.stage]}`
-    return currentPersona.id === argnoriPersona.id
+    return currentPersona.id === noriPersona.id
       ? `${prompt}\n\n${ARGNORI_EXPRESSION_PROTOCOL}`
       : prompt
   },
   replacePersistedState: (state) => {
-    const personas = ensureArgnoriPersona(state.personas.length > 0 ? state.personas : seedPersonas)
-    const currentPersona = personas.find((persona) => persona.id === state.currentPersonaId) ?? personas[0]
+    const personas = ensureNoriPersona(state.personas.length > 0 ? state.personas : seedPersonas)
+    const currentPersonaId = state.currentPersonaId === 'argnori' ? noriPersona.id : state.currentPersonaId
+    const currentPersona = personas.find((persona) => persona.id === currentPersonaId) ?? personas[0]
     set({
       personas,
       currentPersona,

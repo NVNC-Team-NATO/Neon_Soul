@@ -62,7 +62,7 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
       const session = engine.createSession({
         canvas,
         render: { maxResolution: 1440, maxFps: 30 },
-        camera: { viewScale: 0.94 },
+        camera: { viewScale: 1.08, offsetY: -0.08 },
         input: { enableDrag: false, enableTap: false },
         plugins: [createPhysicsPlugin(), createHeadPatPlugin(gesture)],
       })
