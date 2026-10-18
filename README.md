@@ -1,19 +1,58 @@
-    # NEON_SOUL
+# NEON_SOUL
 
 A holographic memory vault and cyberpunk AI companion interface, built with React, Vite, TypeScript, Tailwind CSS, Zustand, and React Three Fiber.
 
 The interface supports Chinese and English. Use the language button in the top bar to switch; the selection is saved in the browser.
 
-## Run locally
+## Nori model showcase
+
+Nori is an additional built-in companion. Select **Nori** in the persona
+list to load her Live2D model; your existing personas and saved memories remain
+available.
+
+![Nori in NEON_SOUL with expression controls](docs/images/nori-desktop.png)
+
+- **16 expressions:** choose an expression below the model, or use **Auto** to
+  follow her replies. Automatic expressions fade back to the default after a
+  short pause; manual selections stay until you change or reset them.
+- **Head pats:** hold the head and stroke left/right for about a second. You can
+  also focus the head with Tab and hold Space. Her head follows the gesture and
+  she briefly looks happy. Sleeping disables head pats until she wakes.
+- **Existing vaults:** Nori is added automatically when older saved vaults
+  are loaded or imported.
+
+The screenshot shows the local interface; its sample conversation was produced
+with a test response. The model files and renderer are bundled for local use.
+Original source and third-party notices are retained in
+[`public/vendor/nori/`](public/vendor/nori/NOTICE.md).
+
+## Quick start
+
+From a terminal:
 
 ```sh
+git clone https://github.com/Justin-Yonardo/Neon_Soul.git
+cd Neon_Soul
 npm install
-Copy-Item .env.example .env
-# Add your DeepSeek API key to .env
 npm run dev
 ```
 
+If you already have the project, open a terminal in its folder and run the last
+two commands. The Electron app opens automatically. Click the **settings gear**
+in the top bar, enter your DeepSeek API key, and save. API configuration is done
+inside the app; terminal setup does not require an API key or an `.env` file.
+The character, manual expressions, and head pats work before chat is configured.
+
+To run a production build locally:
+
+```sh
+npm run build
+npm start
+```
+
 Use `npm run build` for a production build and `npm run lint` to check the source.
+Use `npm run test:nori` to check vault migration, expression parsing and
+expression timing/priority.
 Use `npm start` to launch the built Electron desktop app, or `npm run dist` to create a Windows NSIS installer in `release/`. `npm run start:server` remains available for starting only the Express server.
 
 The desktop app starts the Express API on a local random port, keeps the provider key and memory vault under Electron's per-user data directory, and loads the bundled renderer without exposing Node.js APIs to the page. The tray menu can show the app, export the memory vault, open the data directory, or quit. `Ctrl+Shift+N` toggles the window.
@@ -24,7 +63,7 @@ Use **Inject new memory** to paste a character prompt. Optional `name:` and `vis
 
 ## DeepSeek chat and persona agent
 
-The chat uses the DeepSeek OpenAI-compatible API (`https://api.deepseek.com`, default model `deepseek-chat`). You can enter or change the key from the gear/settings button in the top bar; it is saved to the local server's ignored `.env` file and never returned to the browser. You can also configure `DEEPSEEK_API_KEY` manually; never put provider keys in client-side `VITE_*` variables. The API server exposes `/api/health`, `/api/chat`, and local-only settings routes, and Vite proxies those routes during development.
+The chat uses the DeepSeek OpenAI-compatible API (`https://api.deepseek.com`, default model `deepseek-chat`). Enter or change the key from the gear/settings button in the top bar. The desktop app saves it in Electron's per-user data directory; the standalone server uses its local ignored configuration file. The key is never returned to the browser. The API server exposes `/api/health`, `/api/chat`, and local-only settings routes, and Vite proxies those routes during development.
 
 The persona agent can inspect neural synchronization, list contained personas, and switch the active persona when explicitly asked. Tool calls are restricted to these local actions and are executed in the browser against the Zustand store. The active persona prompt is combined with the required digital-construct instruction before it reaches DeepSeek.
 
