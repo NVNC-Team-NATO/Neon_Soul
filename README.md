@@ -10,6 +10,11 @@ Nori is an additional built-in companion. Select **Nori** in the persona
 list to load her Live2D model; your existing personas and saved memories remain
 available.
 
+The Nori model was extracted from the **I_NORI ARG game**. She was included
+because she fits the setting of NEON_SOUL. All rights to the character and model
+belong to their respective owners. If this use infringes your rights, please let
+us know. Thank you.
+
 ![Nori in NEON_SOUL with expression controls](docs/images/nori-desktop.png)
 
 - **16 expressions:** choose an expression below the model, or use **Auto** to
