@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ShieldCheck, Wrench } from 'lucide-react'
 import { desktop } from '../desktop'
+import { parseExpressionReply } from '../live2d/expressions'
 import { usePersonaStore } from '../store/usePersonaStore'
 import { translate, type Locale } from '../i18n'
 import type { Persona, TerminalMessage } from '../types'
@@ -24,6 +25,11 @@ interface AgentReply {
   toolCalls: AgentToolCall[]
 }
 
+interface ActiveRequest {
+  aborter: AbortController
+  personaId: string
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -32,12 +38,15 @@ async function requestAgent(
   systemPrompt: string,
   turns: AgentTurn[],
   locale: Locale,
+  signal: AbortSignal,
 ): Promise<AgentReply> {
   const workspace = await desktop.getWorkspace()
+  signal.throwIfAborted()
   const latestOperatorTurn = [...turns].reverse().find((turn) => turn.role === 'user')
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal,
     body: JSON.stringify({
       systemPrompt,
       messages: turns,
@@ -82,7 +91,12 @@ function truncateToolResult(value: string): string {
   return value.length > maximumLength ? `${value.slice(0, maximumLength)}\n[Tool output truncated]` : value
 }
 
-async function runLocalTool(call: AgentToolCall): Promise<string> {
+async function runLocalTool(
+  call: AgentToolCall,
+  assertActive: () => void,
+  switchPersona: (personaId: string) => void,
+): Promise<string> {
+  assertActive()
   const agentStore = usePersonaStore.getState()
   let args: Record<string, unknown>
   try {
@@ -117,7 +131,7 @@ async function runLocalTool(call: AgentToolCall): Promise<string> {
       (persona) => persona.id === args.personaId,
     )
     if (!target) return JSON.stringify({ error: 'That persona is not contained in this vault.' })
-    agentStore.syncPersona(target.id, true)
+    switchPersona(target.id)
     return JSON.stringify({ success: true, activePersona: target.name, theme: target.theme })
   }
 
@@ -136,6 +150,7 @@ async function runLocalTool(call: AgentToolCall): Promise<string> {
     const approved = window.confirm(
       `Allow NEON_SOUL to read this file and provide its content to the AI?\n\n${args.path}`,
     )
+    assertActive()
     if (!approved) return JSON.stringify({ canceled: true, message: 'The operator denied this file read.' })
     const result = await desktop.readWorkspaceFile(args.path)
     return truncateToolResult(JSON.stringify(result))
@@ -149,6 +164,7 @@ async function runLocalTool(call: AgentToolCall): Promise<string> {
     const approved = window.confirm(
       `Allow NEON_SOUL to write this file?\n\n${args.path}\n\nThis will replace any existing content.`,
     )
+    assertActive()
     if (!approved) return JSON.stringify({ canceled: true, message: 'The operator denied this file write.' })
     return JSON.stringify(await desktop.writeWorkspaceFile(args.path, args.content))
   }
@@ -158,6 +174,7 @@ async function runLocalTool(call: AgentToolCall): Promise<string> {
     const approved = window.confirm(
       `Allow NEON_SOUL to run this PowerShell command in the selected project folder?\n\n${args.command}`,
     )
+    assertActive()
     if (!approved) return JSON.stringify({ canceled: true, message: 'The operator denied this command.' })
     return truncateToolResult(JSON.stringify(await desktop.runWorkspaceCommand(args.command)))
   }
@@ -208,12 +225,31 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null)
   const messageEndRef = useRef<HTMLDivElement>(null)
   const sendingRef = useRef(false)
+  const activeRequestRef = useRef<ActiveRequest | null>(null)
   const messages = usePersonaStore((state) => state.messages)
   const currentPersona = usePersonaStore((state) => state.currentPersona)
   const buildSystemPrompt = usePersonaStore((state) => state.buildSystemPrompt)
   const addMessage = usePersonaStore((state) => state.addMessage)
   const recordOperatorInteraction = usePersonaStore((state) => state.recordOperatorInteraction)
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
+
+  useEffect(() => {
+    const unsubscribe = usePersonaStore.subscribe((state) => {
+      const request = activeRequestRef.current
+      if (!request || state.currentPersona.id === request.personaId) return
+      request.aborter.abort()
+      activeRequestRef.current = null
+      sendingRef.current = false
+      setAgentWorking(false)
+      setIsSending(false)
+      setErrorMessage('')
+    })
+    return () => {
+      unsubscribe()
+      activeRequestRef.current?.aborter.abort()
+      activeRequestRef.current = null
+    }
+  }, [])
 
   useEffect(() => {
     const aborter = new AbortController()
@@ -264,6 +300,27 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
     event.preventDefault()
     const payload = draft.trim()
     if (!payload || sendingRef.current) return
+    const request: ActiveRequest = {
+      aborter: new AbortController(),
+      personaId: usePersonaStore.getState().currentPersona.id,
+    }
+    activeRequestRef.current = request
+    const assertActive = () => {
+      if (
+        activeRequestRef.current !== request ||
+        request.aborter.signal.aborted ||
+        usePersonaStore.getState().currentPersona.id !== request.personaId
+      ) {
+        throw new DOMException('The active persona changed.', 'AbortError')
+      }
+    }
+    const switchPersona = (personaId: string) => {
+      assertActive()
+      // A requested tool switch continues this turn under the selected persona.
+      request.personaId = personaId
+      usePersonaStore.getState().syncPersona(personaId, true)
+      assertActive()
+    }
     sendingRef.current = true
     setIsSending(true)
     setAgentWorking(false)
@@ -280,6 +337,7 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
       if (requestedDirectory) {
         try {
           const result = await desktop.listWorkspaceFiles(requestedDirectory)
+          assertActive()
           if (isDirectoryListingRequest(payload)) {
             addMessage('construct', formatWorkspaceListing(requestedDirectory, result.files))
             return
@@ -287,11 +345,19 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
           const listing = JSON.stringify(result.files.slice(0, 100)).slice(0, 6_000)
           workspaceListing = `\n\nThe operator requested ${requestedDirectory}. The local application already listed this directory:\n${listing}\nAnswer from this listing, then offer to inspect a selected text file.`
         } catch (error) {
+          assertActive()
           console.error('NEON_SOUL workspace listing failed:', error)
         }
       }
 
-      let reply = await requestAgent(`${buildSystemPrompt()}${workspaceListing}`, conversation, locale)
+      assertActive()
+      let reply = await requestAgent(
+        `${buildSystemPrompt()}${workspaceListing}`,
+        conversation,
+        locale,
+        request.aborter.signal,
+      )
+      assertActive()
       let toolRounds = 0
 
       while (reply.toolCalls.length > 0) {
@@ -305,24 +371,43 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
         })
 
         for (const toolCall of reply.toolCalls) {
-          const toolResult = await runLocalTool(toolCall)
+          assertActive()
+          const toolResult = await runLocalTool(toolCall, assertActive, switchPersona)
+          assertActive()
           conversation.push({ role: 'tool', tool_call_id: toolCall.id, content: toolResult })
         }
         setAgentWorking(false)
-        reply = await requestAgent(usePersonaStore.getState().buildSystemPrompt(), conversation, locale)
+        reply = await requestAgent(
+          usePersonaStore.getState().buildSystemPrompt(),
+          conversation,
+          locale,
+          request.aborter.signal,
+        )
+        assertActive()
       }
 
-      const finalReply = reply.content.trim()
-      if (!finalReply) throw new Error('DeepSeek returned an empty reply. Please try again.')
-      addMessage('construct', finalReply)
+      const finalReply: { content: string; expression?: string } = usePersonaStore.getState().currentPersona.avatarType === 'argnori'
+        ? parseExpressionReply(reply.content)
+        : { content: reply.content.trim() }
+      if (!finalReply.content) throw new Error('DeepSeek returned an empty reply. Please try again.')
+      assertActive()
+      addMessage('construct', finalReply.content, finalReply.expression)
     } catch (error) {
+      if (
+        activeRequestRef.current !== request ||
+        request.aborter.signal.aborted ||
+        (error instanceof DOMException && error.name === 'AbortError')
+      ) return
       const detail = error instanceof Error ? error.message : t('agentRequestError')
       setErrorMessage(detail)
       console.error('NEON_SOUL agent request failed:', error)
     } finally {
-      setAgentWorking(false)
-      setIsSending(false)
-      sendingRef.current = false
+      if (activeRequestRef.current === request) {
+        activeRequestRef.current = null
+        setAgentWorking(false)
+        setIsSending(false)
+        sendingRef.current = false
+      }
     }
   }
 

@@ -1,0 +1,26 @@
+.argnori-avatar { display: grid; gap: 10px; width: 100%; min-width: 0; }
+.argnori-stage { position: relative; width: 100%; height: clamp(290px, 28vw, 410px); overflow: hidden; isolation: isolate; border: 1px solid rgba(166, 237, 226, .16); background: radial-gradient(ellipse at 50% 40%, #1b343b 0, #101d24 48%, #0a1319 100%); }
+.argnori-stage canvas { position: relative; display: block; width: 100%; height: 100%; }
+.argnori-halo { position: absolute; inset: 14% 5%; border-radius: 50%; background: radial-gradient(ellipse, #b2f0df14, transparent 68%); pointer-events: none; }
+.argnori-model-badge { position: absolute; right: 9px; bottom: 8px; color: #bcdfd9; font: 9px "DM Mono", monospace; pointer-events: none; }
+.argnori-model-badge span { margin-left: 5px; color: #719f99; font-size: 7px; letter-spacing: .12em; }
+.argnori-pat-surface { position: absolute; z-index: 2; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.argnori-pat-surface:hover { background: #b2f0df08; }
+.argnori-pat-surface[data-patting="true"] { cursor: grabbing; box-shadow: 0 0 18px #b2f0df22; }
+.argnori-pat-surface:focus-visible { outline: 1px dashed #b2f0df; outline-offset: 4px; }
+.argnori-pat-surface:disabled { cursor: default; }
+.argnori-loading { position: absolute; z-index: 3; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; color: #b0d0ca; background: #0b161bee; font-size: 12px; text-align: center; }
+.argnori-loading button { padding: 7px 15px; color: #b2f0df; border: 1px solid #b2f0df55; background: #b2f0df0c; cursor: pointer; }
+.argnori-controls { display: flex; align-items: center; gap: 7px; }
+.argnori-controls label { display: flex; min-width: 0; flex: 1; align-items: center; gap: 9px; color: #a9bfb6; font-size: 11px; }
+.argnori-controls label > span { flex: 0 0 auto; }
+.argnori-controls select { width: 100%; min-width: 0; height: 31px; padding: 4px 6px; color: #cce2db; border: 1px solid #b2f0df26; border-radius: 0; background: #101b1d; font: inherit; cursor: pointer; }
+.argnori-controls select:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.argnori-controls > button { display: grid; width: 31px; height: 31px; place-items: center; color: #b2d1c6; border: 1px solid #b2f0df26; background: #101b1d; cursor: pointer; }
+.argnori-controls :disabled { opacity: .5; cursor: wait; }
+.argnori-interaction-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; color: #88a49a; font-size: 10px; line-height: 1.6; }
+.argnori-expression-label { margin-left: auto; color: #b5d7ca; }
+.argnori-pat-burst { position: absolute; z-index: 4; top: 19%; left: 50%; color: #c3f8e9; font-size: 21px; white-space: nowrap; pointer-events: none; animation: argnori-pat 1s ease-out both; }
+@keyframes argnori-pat { from { opacity: 1; transform: translate(-50%, 0) scale(.7); } to { opacity: 0; transform: translate(-50%, -55px) scale(1.25); } }
+@media (max-width: 1100px) { .construct-content.construct-content-argnori { grid-template-columns: minmax(0, 1fr); } .construct-content-argnori .avatar-wrap { width: 100%; max-width: 360px; justify-self: center; } .argnori-stage { height: 380px; } }
+@media (prefers-reduced-motion: reduce) { .argnori-pat-burst { display: none; } }

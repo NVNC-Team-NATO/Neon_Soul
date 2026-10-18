@@ -37,6 +37,20 @@ const themeConfigs: Record<PersonaTheme, ThemeConfig> = {
   },
 }
 
+const argnoriPersona: Persona = {
+  id: 'argnori',
+  name: 'Nori',
+  subtitle: 'LIVE2D COMPANION // NORI SIGNAL',
+  systemPrompt:
+    '你是 Nori，一位略带傲娇、机灵又友善的伙伴。默认用中文交流，并跟随用户的语言。偶尔轻轻调侃、嘴硬一下，但始终尊重用户，不恶意贬低或攻击。善于倾听、分析问题和协作：认真理解目标，给出清楚、具体、可执行的帮助；不知道时坦诚说明。保持自然鲜活的角色口吻，避免重复口头禅，让玩笑服务于交流。',
+  theme: 'cyberpunk',
+  status: 'STABLE',
+  avatarType: 'argnori',
+}
+
+const ARGNORI_EXPRESSION_PROTOCOL =
+  'For every final natural-language reply, begin with exactly one [[expression:EXACT_NAME]] tag. Replace EXACT_NAME with one of these exact case-sensitive names to match your current emotion: 00_Default, 01_KiraKira, 02_Dizzy, 03_Angry, 04_Shy, 05_Dark, 06_Speechless, 07_Smile, 08_Tears, 09_Troubled, 10_Doubt, 11_Disgust, 12_Serious, 13_Happy, Sleep, 14_Surprised. Use 00_Default when no specific expression fits. Continue immediately with your natural-language reply. Do not explain or discuss the tag.'
+
 const seedPersonas: Persona[] = [
   {
     id: 'nyx-07',
@@ -65,15 +79,32 @@ const seedPersonas: Persona[] = [
     theme: 'horror',
     status: 'CONTAINED',
   },
+  argnoriPersona,
 ]
+
+function ensureArgnoriPersona(personas: Persona[]): Persona[] {
+  if (!personas.some((persona) => persona.id === argnoriPersona.id)) {
+    return [...personas, argnoriPersona]
+  }
+  return personas.map((persona) =>
+    persona.id === argnoriPersona.id ? {
+      ...persona,
+      avatarType: 'argnori',
+      name: persona.name === 'ARGNori' ? argnoriPersona.name : persona.name,
+      subtitle: persona.subtitle === 'LIVE2D COMPANION // ARG SIGNAL' ? argnoriPersona.subtitle : persona.subtitle,
+    } : persona,
+  )
+}
 
 const makeMessage = (
   sender: TerminalMessage['sender'],
   content: string,
+  expression?: string,
 ): TerminalMessage => ({
   id: crypto.randomUUID(),
   sender,
   content,
+  ...(expression === undefined ? {} : { expression }),
   time: new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit', hour12: false }).format(
     new Date(),
   ),
@@ -90,7 +121,7 @@ interface PersonaStore {
   injectData: (rawPrompt: string, avatarUrl?: string) => void
   syncPersona: (personaId: string, preserveHistory?: boolean) => void
   setAvatar: (avatarUrl: string) => void
-  addMessage: (sender: TerminalMessage['sender'], content: string) => void
+  addMessage: (sender: TerminalMessage['sender'], content: string, expression?: string) => void
   recordOperatorInteraction: (content: string) => void
   buildSystemPrompt: () => string
   replacePersistedState: (state: PersistedMemoryState) => void
@@ -185,8 +216,8 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       ),
       systemLogs: ['HOLOGRAM PROJECTION // IMAGE MAPPED', ...state.systemLogs].slice(0, 8),
     })),
-  addMessage: (sender, content) =>
-    set((state) => ({ messages: [...state.messages, makeMessage(sender, content)] })),
+  addMessage: (sender, content, expression) =>
+    set((state) => ({ messages: [...state.messages, makeMessage(sender, content, expression)] })),
   recordOperatorInteraction: (content) => {
     const normalized = content.toLowerCase()
     const meaningfulInput = content.trim().length >= 12
@@ -210,10 +241,13 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
   buildSystemPrompt: () => {
     const { currentPersona, soulLink } = get()
     const profile = getSoulLinkProfile(soulLink)
-    return `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nSOUL_LINK protocol: ${profile.level}% / ${profile.stage.toUpperCase()}. ${SOUL_LINK_PROTOCOLS[profile.stage]}`
+    const prompt = `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nSOUL_LINK protocol: ${profile.level}% / ${profile.stage.toUpperCase()}. ${SOUL_LINK_PROTOCOLS[profile.stage]}`
+    return currentPersona.id === argnoriPersona.id
+      ? `${prompt}\n\n${ARGNORI_EXPRESSION_PROTOCOL}`
+      : prompt
   },
   replacePersistedState: (state) => {
-    const personas = state.personas.length > 0 ? state.personas : seedPersonas
+    const personas = ensureArgnoriPersona(state.personas.length > 0 ? state.personas : seedPersonas)
     const currentPersona = personas.find((persona) => persona.id === state.currentPersonaId) ?? personas[0]
     set({
       personas,

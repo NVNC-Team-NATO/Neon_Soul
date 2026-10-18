@@ -13,7 +13,8 @@
     "start:server": "node dist-server/server/index.js",
     "dist": "npm run build && electron-builder",
     "preview": "vite preview",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:argnori": "node --import tsx --test tests/argnori.test.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.6",

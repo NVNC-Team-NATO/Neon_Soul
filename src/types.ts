@@ -38,6 +38,7 @@ export interface Persona {
   theme: PersonaTheme
   status: string
   avatarUrl?: string
+  avatarType?: 'argnori'
 }
 
 export interface TerminalMessage {
@@ -45,4 +46,5 @@ export interface TerminalMessage {
   sender: 'construct' | 'operator'
   content: string
   time: string
+  expression?: string
 }

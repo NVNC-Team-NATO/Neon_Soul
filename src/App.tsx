@@ -14,6 +14,9 @@ import { personaStatus, personaSubtitle, soulLinkLabel, systemLogLabel, themeLab
 const HoloAvatar = lazy(() =>
   import('./components/HoloAvatar').then((module) => ({ default: module.HoloAvatar })),
 )
+const ARGNoriAvatar = lazy(() =>
+  import('./components/ARGNoriAvatar').then((module) => ({ default: module.ARGNoriAvatar })),
+)
 
 const themeIcons: Record<PersonaTheme, string> = {
   cyberpunk: '◈',
@@ -210,15 +213,15 @@ function App() {
                   <span className="section-kicker"><Sparkles size={15} /> {t('projectedEntity')}</span>
                   <span className="signal-tag"><span /> {t('signalStable')}</span>
                 </div>
-                <div className="construct-content">
+                <div className={`construct-content ${currentPersona.avatarType === 'argnori' ? 'construct-content-argnori' : ''}`}>
                   <div className="avatar-wrap">
                     <Suspense fallback={<div className="avatar-loading">{t('projectingMemory')}</div>}>
-                      <HoloAvatar
+                      {currentPersona.avatarType === 'argnori' ? <ARGNoriAvatar key={currentPersona.id} locale={locale} /> : <HoloAvatar
                         avatarUrl={currentPersona.avatarUrl}
                         name={currentPersona.name}
                         syncRate={syncRate}
                         theme={currentPersona.theme}
-                      />
+                      />}
                     </Suspense>
                     <div className="avatar-bracket bracket-tl" /><div className="avatar-bracket bracket-br" />
                   </div>
