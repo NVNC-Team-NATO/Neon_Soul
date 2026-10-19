@@ -2631,7 +2631,6 @@ class CanvasSession {
     return { width: n, height: r };
   }
   tryInitResolution() {
-    if (this.resolutionInitialized) return !0;
     const { width: e, height: n } = this.getCssSize();
     if (!Number.isFinite(e) || !Number.isFinite(n) || e <= 0 || n <= 0)
       return (
@@ -2643,17 +2642,26 @@ class CanvasSession {
         !1
       );
     const r = this.targetLongestEdge,
-      i = e / n;
+      i = e / n,
+      width = i >= 1 ? r : Math.max(1, Math.round(r * i)),
+      height = i >= 1 ? Math.max(1, Math.round(r / i)) : r;
+    // CSS layout can resize while the resolution budget stays unchanged.
+    // Keep projection and drawing-buffer proportions aligned without clearing
+    // or reallocating the buffer on frames whose pixel dimensions are stable.
+    if (
+      this.resolutionInitialized &&
+      this.width === width && this.height === height &&
+      this.canvas.width === width && this.canvas.height === height
+    ) return !0;
     return (
-      i >= 1
-        ? ((this.width = r), (this.height = Math.max(1, Math.round(r / i))))
-        : ((this.height = r), (this.width = Math.max(1, Math.round(r * i)))),
+      (this.width = width),
+      (this.height = height),
       (this.canvas.width = this.width),
       (this.canvas.height = this.height),
       this.gl.viewport(0, 0, this.width, this.height),
       (this.resolutionInitialized = !0),
       this.logger.debug(
-        `Canvas resolution fixed at ${this.width}x${this.height}`,
+        `Canvas resolution updated to ${this.width}x${this.height}`,
       ),
       !0
     );
