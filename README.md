@@ -36,7 +36,7 @@ Original source and third-party notices are retained in
 From a terminal:
 
 ```sh
-git clone https://github.com/Justin-Yonardo/Neon_Soul.git
+git clone https://github.com/NVNC-Team-NATO/Neon_Soul.git
 cd Neon_Soul
 npm install
 npm run dev
