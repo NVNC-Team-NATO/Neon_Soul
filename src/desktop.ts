@@ -22,7 +22,7 @@ interface NeonSoulDesktop {
   selectWorkspace: () => Promise<WorkspaceInfo>
   listWorkspaceFiles: (relativePath?: string) => Promise<{ files: WorkspaceEntry[] }>
   readWorkspaceFile: (relativePath: string) => Promise<{ path: string; content: string }>
-  writeWorkspaceFile: (relativePath: string, content: string) => Promise<{ path: string; written: boolean }>
+  writeWorkspaceFile: (relativePath: string, content: string, append?: boolean) => Promise<{ path: string; written: boolean }>
   runWorkspaceCommand: (command: string) => Promise<{ exitCode: number | null; output: string }>
   notify: (title: string, body: string) => Promise<void>
   onExportRequest: (callback: () => void) => void
@@ -79,9 +79,9 @@ export const desktop = {
     if (!window.neonSoulDesktop) return Promise.reject(new Error('Workspace tools require the desktop app.'))
     return window.neonSoulDesktop.readWorkspaceFile(relativePath)
   },
-  writeWorkspaceFile: (relativePath: string, content: string) => {
+  writeWorkspaceFile: (relativePath: string, content: string, append = false) => {
     if (!window.neonSoulDesktop) return Promise.reject(new Error('Workspace tools require the desktop app.'))
-    return window.neonSoulDesktop.writeWorkspaceFile(relativePath, content)
+    return window.neonSoulDesktop.writeWorkspaceFile(relativePath, content, append)
   },
   runWorkspaceCommand: (command: string) => {
     if (!window.neonSoulDesktop) return Promise.reject(new Error('Workspace tools require the desktop app.'))

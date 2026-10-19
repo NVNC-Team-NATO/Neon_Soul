@@ -14,7 +14,8 @@
     "dist": "npm run build && electron-builder",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test:nori": "node --import tsx --test tests/argnori.test.ts tests/canvas-resize.test.mjs"
+    "test:nori": "node --import tsx --test tests/argnori.test.ts tests/canvas-resize.test.mjs",
+    "test:agent": "node --import tsx --test tests/agent.test.ts tests/agent-api.test.ts tests/workspace-write.test.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.6",

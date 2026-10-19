@@ -24,6 +24,11 @@ tools: never claim that files must be uploaded or that you cannot inspect the ac
 request about project code, files, folders, or workspace contents, call list_workspace_files with "."
 before responding. Never claim a tool action succeeded until its tool result confirms it. Keep the
 persona voice and reply in the operator's language when practical.
+There is no fixed task round limit. Work in small steps and continue until the task is complete.
+For large files, call write_workspace_file with at most 2,000 characters of content per call:
+use append: false for the first chunk and append: true for each subsequent chunk. Wait for each
+successful result before generating the next chunk. Never restart a successfully written file
+just because a later generation was truncated. Keep individual tool arguments small.
 `;
 const agentTools = [
     {
@@ -92,12 +97,13 @@ const agentTools = [
         type: 'function',
         function: {
             name: 'write_workspace_file',
-            description: 'Create or replace a UTF-8 file in the selected project folder. The app asks the operator to approve each write.',
+            description: 'Create, replace, or append to a UTF-8 file. Generate large files over multiple calls. The app asks the operator to approve each chunk.',
             parameters: {
                 type: 'object',
                 properties: {
                     path: { type: 'string', description: 'Relative file path inside the selected project folder.' },
-                    content: { type: 'string', description: 'Complete new UTF-8 file content, up to 24 KB.' },
+                    content: { type: 'string', description: 'UTF-8 content chunk, preferably at most 2,000 characters; maximum 24,000 characters per call.' },
+                    append: { type: 'boolean', description: 'False (default) replaces the file with the first chunk. True appends the next chunk to an existing file.' },
                 },
                 required: ['path', 'content'],
                 additionalProperties: false,
@@ -165,29 +171,24 @@ function isRecord(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 function parseChatMessages(value) {
-    if (!Array.isArray(value) || value.length > 200)
+    if (!Array.isArray(value))
         return null;
     const parsed = [];
-    let totalLength = 0;
     for (const item of value) {
         if (!isRecord(item))
             return null;
         const role = item.role;
         if (role === 'user') {
-            if (typeof item.content !== 'string' || item.content.length > 8000)
+            if (typeof item.content !== 'string')
                 return null;
-            totalLength += item.content.length;
             parsed.push({ role: 'user', content: item.content });
         }
         else if (role === 'assistant') {
             const assistantContent = item.content;
             const hasToolCalls = Array.isArray(item.tool_calls);
-            if ((typeof assistantContent !== 'string' && !(hasToolCalls && assistantContent === null)) ||
-                typeof assistantContent === 'string' && assistantContent.length > 8000) {
+            if (typeof assistantContent !== 'string' && !(hasToolCalls && assistantContent === null)) {
                 return null;
             }
-            if (typeof assistantContent === 'string')
-                totalLength += assistantContent.length;
             if (Array.isArray(item.tool_calls)) {
                 const toolCalls = [];
                 for (const rawCall of item.tool_calls) {
@@ -199,8 +200,7 @@ function parseChatMessages(value) {
                         typeof id !== 'string' ||
                         typeof name !== 'string' ||
                         !toolNames.has(name) ||
-                        typeof args !== 'string' ||
-                        args.length > 30_000) {
+                        typeof args !== 'string') {
                         return null;
                     }
                     toolCalls.push({ id, type: 'function', function: { name, arguments: args } });
@@ -219,18 +219,14 @@ function parseChatMessages(value) {
         }
         else if (role === 'tool') {
             if (typeof item.tool_call_id !== 'string' ||
-                typeof item.content !== 'string' ||
-                item.content.length > 3000) {
+                typeof item.content !== 'string') {
                 return null;
             }
-            totalLength += item.content.length;
             parsed.push({ role: 'tool', tool_call_id: item.tool_call_id, content: item.content });
         }
         else {
             return null;
         }
-        if (totalLength > 120_000)
-            return null;
     }
     if (parsed.length === 0 || parsed[parsed.length - 1].role !== 'user' && parsed[parsed.length - 1].role !== 'tool') {
         return null;
@@ -238,7 +234,7 @@ function parseChatMessages(value) {
     return parsed;
 }
 app.disable('x-powered-by');
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '10mb' }));
 app.get('/api/health', (_request, response) => {
     response.json({ configured: Boolean(apiKey), model });
 });
@@ -306,15 +302,17 @@ app.post('/api/chat', async (request, response, next) => {
         return;
     }
     const body = request.body;
-    if (!isRecord(body) || typeof body.systemPrompt !== 'string' || body.systemPrompt.length > 12_000) {
-        response.status(400).json({ error: 'The persona system prompt is missing or too long.' });
+    if (!isRecord(body) || typeof body.systemPrompt !== 'string') {
+        response.status(400).json({ error: 'The persona system prompt is missing or invalid.' });
         return;
     }
     const workspaceActive = body.workspaceActive === true;
-    const fallbackOperatorInput = typeof body.operatorInput === 'string' && body.operatorInput.length <= 8_000
+    const fallbackOperatorInput = typeof body.operatorInput === 'string'
         ? body.operatorInput
         : null;
-    const messages = parseChatMessages(body.messages) ?? (fallbackOperatorInput ? [{ role: 'user', content: fallbackOperatorInput }] : null);
+    const messages = body.messages === undefined
+        ? (fallbackOperatorInput ? [{ role: 'user', content: fallbackOperatorInput }] : null)
+        : parseChatMessages(body.messages);
     if (!messages) {
         response.status(400).json({ error: 'The conversation is invalid or exceeds the supported context length.' });
         return;
@@ -327,10 +325,16 @@ app.post('/api/chat', async (request, response, next) => {
         ? '\n\nWORKSPACE STATUS: ACTIVE. Local files are directly available through workspace tools. Call list_workspace_files with "." to see the virtual roots CURRENT_PROJECT, Desktop, Documents, and Downloads; then use paths such as "Desktop/example.txt". Inspect them instead of asking for uploads or claiming that access is unavailable.'
         : '\n\nWORKSPACE STATUS: INACTIVE. Explain that the desktop app must be used to access the local project folder.';
     const latestOperatorMessage = [...messages].reverse().find((message) => message.role === 'user');
-    const shouldInspectWorkspace = workspaceActive &&
+    const shouldInspectWorkspace = workspaceActive && messages.length === 1 &&
         latestOperatorMessage?.role === 'user' &&
         typeof latestOperatorMessage.content === 'string' &&
         /(?:文件|代码|项目|目录|工作区|桌面|文档|下载|file|code|project|folder|workspace|desktop|documents|downloads)/i.test(latestOperatorMessage.content);
+    const aborter = new AbortController();
+    const abortGeneration = () => {
+        if (!response.writableEnded)
+            aborter.abort();
+    };
+    response.on('close', abortGeneration);
     try {
         const completion = await createDeepSeekClient().chat.completions.create({
             model,
@@ -342,15 +346,16 @@ app.post('/api/chat', async (request, response, next) => {
             tool_choice: shouldInspectWorkspace
                 ? { type: 'function', function: { name: 'list_workspace_files' } }
                 : 'auto',
-            max_tokens: 1200,
-        });
-        const assistantMessage = completion.choices[0]?.message;
+        }, { signal: aborter.signal });
+        const choice = completion.choices[0];
+        const assistantMessage = choice?.message;
         if (!assistantMessage) {
             response.status(502).json({ error: 'DeepSeek returned an empty response. Please try again.' });
             return;
         }
         response.json({
             content: assistantMessage.content ?? '',
+            finishReason: choice.finish_reason,
             toolCalls: (assistantMessage.tool_calls ?? []).map((call) => ({
                 id: call.id,
                 type: call.type,
@@ -362,7 +367,11 @@ app.post('/api/chat', async (request, response, next) => {
         });
     }
     catch (error) {
-        next(error);
+        if (!aborter.signal.aborted)
+            next(error);
+    }
+    finally {
+        response.off('close', abortGeneration);
     }
 });
 app.use((error, _request, response, next) => {

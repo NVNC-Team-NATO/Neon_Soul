@@ -291,12 +291,21 @@ ipcMain.handle('workspace:write-file', async (_event, request) => {
   if (!request || typeof request.relativePath !== 'string' || typeof request.content !== 'string') {
     throw new Error('The workspace write request is invalid.')
   }
+  if (request.append !== undefined && typeof request.append !== 'boolean') {
+    throw new Error('The workspace append flag must be a boolean.')
+  }
   if (Buffer.byteLength(request.content, 'utf8') > MAX_AGENT_FILE_BYTES) {
     throw new Error('The workspace write exceeds the 100 KB agent write limit.')
   }
   const filePath = await resolveWorkspacePath(request.relativePath, { allowMissing: true })
   assertWorkspaceFileIsAllowed(filePath)
-  await fs.writeFile(filePath, request.content, { encoding: 'utf8' })
+  if (request.append) {
+    const stat = await fs.stat(filePath)
+    if (!stat.isFile()) throw new Error('Only an existing file can receive additional chunks.')
+    await fs.appendFile(filePath, request.content, { encoding: 'utf8' })
+  } else {
+    await fs.writeFile(filePath, request.content, { encoding: 'utf8' })
+  }
   return { path: displayWorkspacePath(filePath), written: true }
 })
 
