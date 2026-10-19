@@ -58,6 +58,8 @@ npm start
 Use `npm run build` for a production build and `npm run lint` to check the source.
 Use `npm run test:nori` to check vault migration, expression parsing and
 expression timing/priority.
+Use `npm run test:agent` to check long-task generation, continuation, cancellation,
+API request handling, and chunked file writes.
 Use `npm start` to launch the built Electron desktop app, or `npm run dist` to create a Windows NSIS installer in `release/`. `npm run start:server` remains available for starting only the Express server.
 
 The desktop app starts the Express API on a local random port, keeps the provider key and memory vault under Electron's per-user data directory, and loads the bundled renderer without exposing Node.js APIs to the page. The tray menu can show the app, export the memory vault, open the data directory, or quit. `Ctrl+Shift+N` toggles the window.
@@ -77,6 +79,39 @@ The persona agent can inspect neural synchronization, list contained personas, a
 In the Electron desktop app, the agent automatically receives access to four local roots: **CURRENT_PROJECT**, **Desktop**, **Documents**, and **Downloads**. It can immediately list their directories and read text files without uploading files one by one. When it reads a file, the app shows a confirmation because its contents are sent to the configured AI provider. Common credential and key files, including `.env`, private keys, and certificates, are blocked. Use **CHANGE PROJECT** in the chat header only when you want to change **CURRENT_PROJECT**. The agent can create or replace files when you approve the individual write prompt, and it can propose PowerShell commands; every command requires your approval and runs with the current project folder as its working directory. Set `NEON_SOUL_WORKSPACE_ROOT` before launching the app to use a specific starting project folder. Workspace access is not available in the browser-only development view and is cleared when the app exits.
 
 If no API key is configured, chat displays the setup requirement rather than returning a simulated AI response.
+
+### Long-running generation
+
+Agent requests no longer impose the application's former 1,200-token output cap
+or four-round tool limit. The provider still limits each individual generation:
+when it reports `finish_reason: length`, text is continued in another request and
+combined in the terminal. Incomplete tool calls are discarded, never executed;
+the agent retries with smaller calls (up to three recovery attempts without a
+usable result). Provider failures and stalled continuations are reported rather
+than treated as completed tasks. Each additional generation uses API quota.
+
+Large files are generated in small sequential chunks: the first
+`write_workspace_file` call replaces/creates the file, and subsequent calls use
+`append: true`. Each chunk still requires approval. The per-call size checks,
+workspace boundaries, credential-file restrictions, read limits, and command
+approvals remain in effect; the complete generated file is not capped by a
+single write's size limit. Appends require an existing file.
+
+Use the **Stop task** button in place of Send to cancel generation and prevent
+further tool calls. Text already received is saved as incomplete when a task
+fails or is stopped. Already-started local operations may still finish, and
+approved file changes (including partial files) are not rolled back.
+
+Long tasks preserve and send the full request and all complete tool exchanges
+on every generation; the application does not silently drop older context or
+reject it at a character or message-count threshold. The HTTP request body is
+limited to 10 MB as a resource safeguard. The provider's own model context
+window still applies, so sufficiently long conversations can be rejected by
+the provider. Workspace file-read and command-output safeguards also remain.
+
+After changing backend code in desktop development, stop the existing
+`npm run dev` process with `Ctrl+C` and run it again. The TypeScript watcher
+rebuilds the backend, but does not restart the API embedded in Electron.
 
 ## SOUL_LINK protocol
 

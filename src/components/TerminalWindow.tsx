@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ShieldCheck, Wrench } from 'lucide-react'
+import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ShieldCheck, Square, Wrench } from 'lucide-react'
+import { runAgentTask, type AgentToolCall, type AgentTurn, type AgentReply } from '../agent'
 import { desktop } from '../desktop'
 import { parseExpressionReply } from '../live2d/expressions'
 import { usePersonaStore } from '../store/usePersonaStore'
@@ -8,21 +9,6 @@ import type { Persona, TerminalMessage } from '../types'
 
 interface TerminalWindowProps {
   locale: Locale
-}
-
-interface AgentToolCall {
-  id: string
-  type: 'function'
-  function: { name: string; arguments: string }
-}
-
-type AgentTurn =
-  | { role: 'user' | 'assistant'; content: string | null; tool_calls?: AgentToolCall[] }
-  | { role: 'tool'; tool_call_id: string; content: string }
-
-interface AgentReply {
-  content: string
-  toolCalls: AgentToolCall[]
 }
 
 interface ActiveRequest {
@@ -64,6 +50,13 @@ async function requestAgent(
 
   const rawToolCalls = result.toolCalls
   if (!Array.isArray(rawToolCalls)) throw new Error('Invalid tool response from the agent service.')
+  const finishReason = result.finishReason
+  if (finishReason !== 'stop' && finishReason !== 'tool_calls' && finishReason !== 'length') {
+    throw new Error('The provider stopped generation without completing the response.')
+  }
+  if (finishReason === 'length' && rawToolCalls.length > 0) {
+    return { content: '', toolCalls: [], finishReason, interruptedToolCall: true }
+  }
   const toolCalls: AgentToolCall[] = []
   for (const call of rawToolCalls) {
     if (!isRecord(call) || !isRecord(call.function)) {
@@ -83,12 +76,10 @@ async function requestAgent(
   }
   if (toolCalls.length > 6) throw new Error('The agent returned too many tool calls.')
   if (typeof result.content !== 'string') throw new Error('The agent returned an empty response.')
-  return { content: result.content, toolCalls }
-}
-
-function truncateToolResult(value: string): string {
-  const maximumLength = 2_800
-  return value.length > maximumLength ? `${value.slice(0, maximumLength)}\n[Tool output truncated]` : value
+  if (finishReason === 'tool_calls' && toolCalls.length === 0) {
+    throw new Error('The provider returned a tool finish reason without any tool calls.')
+  }
+  return { content: result.content, toolCalls, finishReason }
 }
 
 async function runLocalTool(
@@ -153,20 +144,23 @@ async function runLocalTool(
     assertActive()
     if (!approved) return JSON.stringify({ canceled: true, message: 'The operator denied this file read.' })
     const result = await desktop.readWorkspaceFile(args.path)
-    return truncateToolResult(JSON.stringify(result))
+    return JSON.stringify(result)
   }
 
   if (call.function.name === 'write_workspace_file') {
     if (typeof args.path !== 'string' || typeof args.content !== 'string') {
       return JSON.stringify({ error: 'path and content are required.' })
     }
-    if (args.content.length > 24_000) return JSON.stringify({ error: 'File content exceeds the 24 KB agent limit.' })
+    if (args.append !== undefined && typeof args.append !== 'boolean') {
+      return JSON.stringify({ error: 'append must be a boolean.' })
+    }
+    if (args.content.length > 24_000) return JSON.stringify({ error: 'Each file chunk must be at most 24,000 characters. Send smaller chunks, then use append: true.' })
     const approved = window.confirm(
-      `Allow NEON_SOUL to write this file?\n\n${args.path}\n\nThis will replace any existing content.`,
+      `Allow NEON_SOUL to write this file?\n\n${args.path}\n\n${args.append ? 'This will append the next chunk.' : 'This will replace any existing content.'}`,
     )
     assertActive()
     if (!approved) return JSON.stringify({ canceled: true, message: 'The operator denied this file write.' })
-    return JSON.stringify(await desktop.writeWorkspaceFile(args.path, args.content))
+    return JSON.stringify(await desktop.writeWorkspaceFile(args.path, args.content, args.append === true))
   }
 
   if (call.function.name === 'run_workspace_command') {
@@ -176,7 +170,7 @@ async function runLocalTool(
     )
     assertActive()
     if (!approved) return JSON.stringify({ canceled: true, message: 'The operator denied this command.' })
-    return truncateToolResult(JSON.stringify(await desktop.runWorkspaceCommand(args.command)))
+    return JSON.stringify(await desktop.runWorkspaceCommand(args.command))
   }
 
   return JSON.stringify({ error: 'This tool is not available.' })
@@ -207,6 +201,7 @@ function requestedWorkspaceDirectory(message: string): string | null {
 }
 
 function isDirectoryListingRequest(message: string): boolean {
+  if (/(?:生成|创建|写入|追加|修改|重构|修复|执行|create|generate|write|append|edit|refactor|fix|run|implement)/i.test(message)) return false
   return /(?:查看|列出|有哪些|目录|文件|list|show|files?|folder)/i.test(message)
 }
 
@@ -220,6 +215,7 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
   const [draft, setDraft] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [agentWorking, setAgentWorking] = useState(false)
+  const [partialReply, setPartialReply] = useState('')
   const [agentState, setAgentState] = useState<'checking' | 'ready' | 'missing' | 'offline'>('checking')
   const [errorMessage, setErrorMessage] = useState('')
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null)
@@ -228,7 +224,6 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
   const activeRequestRef = useRef<ActiveRequest | null>(null)
   const messages = usePersonaStore((state) => state.messages)
   const currentPersona = usePersonaStore((state) => state.currentPersona)
-  const buildSystemPrompt = usePersonaStore((state) => state.buildSystemPrompt)
   const addMessage = usePersonaStore((state) => state.addMessage)
   const recordOperatorInteraction = usePersonaStore((state) => state.recordOperatorInteraction)
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
@@ -242,6 +237,7 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
       sendingRef.current = false
       setAgentWorking(false)
       setIsSending(false)
+      setPartialReply('')
       setErrorMessage('')
     })
     return () => {
@@ -294,7 +290,7 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
 
   useEffect(() => {
     messageEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [messages, isSending, agentWorking, errorMessage])
+  }, [messages, isSending, agentWorking, errorMessage, partialReply])
 
   const injectData = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -324,9 +320,10 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
     sendingRef.current = true
     setIsSending(true)
     setAgentWorking(false)
+    setPartialReply('')
     setErrorMessage('')
 
-    const conversation: AgentTurn[] = [{ role: 'user', content: payload }]
+    let generatedContent = ''
     addMessage('operator', payload)
     recordOperatorInteraction(payload)
     setDraft('')
@@ -343,7 +340,7 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
             return
           }
           const listing = JSON.stringify(result.files.slice(0, 100)).slice(0, 6_000)
-          workspaceListing = `\n\nThe operator requested ${requestedDirectory}. The local application already listed this directory:\n${listing}\nAnswer from this listing, then offer to inspect a selected text file.`
+          workspaceListing = `\n\nThe operator requested ${requestedDirectory}. The local application initially listed this directory:\n${listing}\nUse this as initial context, then carry out the requested task with workspace tools. Reinspect current state as needed; this initial listing may become stale.`
         } catch (error) {
           assertActive()
           console.error('NEON_SOUL workspace listing failed:', error)
@@ -351,48 +348,31 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
       }
 
       assertActive()
-      let reply = await requestAgent(
-        `${buildSystemPrompt()}${workspaceListing}`,
-        conversation,
-        locale,
-        request.aborter.signal,
-      )
-      assertActive()
-      let toolRounds = 0
-
-      while (reply.toolCalls.length > 0) {
-        toolRounds += 1
-        if (toolRounds > 4) throw new Error('The agent reached its tool-call limit. Please try a simpler request.')
-        setAgentWorking(true)
-        conversation.push({
-          role: 'assistant',
-          content: reply.content || null,
-          tool_calls: reply.toolCalls,
-        })
-
-        for (const toolCall of reply.toolCalls) {
-          assertActive()
-          const toolResult = await runLocalTool(toolCall, assertActive, switchPersona)
-          assertActive()
-          conversation.push({ role: 'tool', tool_call_id: toolCall.id, content: toolResult })
-        }
-        setAgentWorking(false)
-        reply = await requestAgent(
-          usePersonaStore.getState().buildSystemPrompt(),
-          conversation,
-          locale,
-          request.aborter.signal,
-        )
-        assertActive()
-      }
+      const content = await runAgentTask({
+        prompt: payload,
+        signal: request.aborter.signal,
+        request: (turns) => requestAgent(
+          `${usePersonaStore.getState().buildSystemPrompt()}${workspaceListing}`,
+          turns, locale, request.aborter.signal,
+        ),
+        runTool: (call) => runLocalTool(call, assertActive, switchPersona),
+        onWorking: setAgentWorking,
+        onContent: (text) => {
+          generatedContent = text
+          setPartialReply(text)
+        },
+      })
 
       const finalReply: { content: string; expression?: string } = usePersonaStore.getState().currentPersona.avatarType === 'argnori'
-        ? parseExpressionReply(reply.content)
-        : { content: reply.content.trim() }
+        ? parseExpressionReply(content)
+        : { content: content.trim() }
       if (!finalReply.content) throw new Error('DeepSeek returned an empty reply. Please try again.')
       assertActive()
       addMessage('construct', finalReply.content, finalReply.expression)
     } catch (error) {
+      if (activeRequestRef.current === request && generatedContent) {
+        addMessage('construct', `${generatedContent}\n\n${t('agentPartialReply')}`)
+      }
       if (
         activeRequestRef.current !== request ||
         request.aborter.signal.aborted ||
@@ -406,9 +386,15 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
         activeRequestRef.current = null
         setAgentWorking(false)
         setIsSending(false)
+        setPartialReply('')
         sendingRef.current = false
       }
     }
+  }
+
+  const stopTask = () => {
+    activeRequestRef.current?.aborter.abort()
+    setErrorMessage(t('agentStopped'))
   }
 
   const isBusy = isSending
@@ -456,6 +442,12 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
             <span>{agentWorking ? t('agentWorking') : t('agentThinking')}</span>
           </div>
         )}
+        {isBusy && partialReply && (
+          <article className="message message-construct">
+            <div className="message-avatar">N</div>
+            <div className="message-body"><p>{partialReply}</p></div>
+          </article>
+        )}
         {errorMessage && (
           <div className="agent-error" role="alert">
             <strong>{agentState === 'missing' ? t('agentOffline') : t('agentRequestError')}</strong>
@@ -479,9 +471,15 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
           <button className="icon-button" type="button" aria-label={t('attachHologram')} disabled>
             <Paperclip size={17} />
           </button>
-          <button className="send-button" type="submit" aria-label={t('transmit')} disabled={isBusy || !draft.trim()}>
-            {isBusy ? <LoaderCircle className="agent-spinner" size={17} /> : <ArrowUp size={18} />}
-          </button>
+          {isBusy ? (
+            <button className="send-button" type="button" onClick={stopTask} aria-label={t('stopAgent')} title={t('stopAgent')}>
+              <Square size={17} />
+            </button>
+          ) : (
+            <button className="send-button" type="submit" aria-label={t('transmit')} disabled={!draft.trim()}>
+              <ArrowUp size={18} />
+            </button>
+          )}
         </div>
         <div className="input-footer">
           <span><AudioLines size={16} /> {agentState === 'ready' ? t('agentMode') : t('localSimulation')}</span>
