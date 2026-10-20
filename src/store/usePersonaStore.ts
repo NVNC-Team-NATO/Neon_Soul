@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { PersistedMemoryState } from '../desktop'
+import { buildNoriRelationshipPrompt, migrateNoriSystemPrompt, noriGreeting, NORI_SYSTEM_PROMPT } from '../personas/nori'
 import { getSoulLinkProfile, type Persona, type PersonaTheme, type TerminalMessage, type ThemeConfig } from '../types'
 
 const DIGITAL_CONSTRUCT_HEADER =
@@ -41,8 +42,7 @@ const noriPersona: Persona = {
   id: 'nori',
   name: 'Nori',
   subtitle: 'LIVE2D COMPANION // NORI SIGNAL',
-  systemPrompt:
-    '你是 Nori，一位略带傲娇、机灵又友善的伙伴。默认用中文交流，并跟随用户的语言。偶尔轻轻调侃、嘴硬一下，但始终尊重用户，不恶意贬低或攻击。善于倾听、分析问题和协作：认真理解目标，给出清楚、具体、可执行的帮助；不知道时坦诚说明。保持自然鲜活的角色口吻，避免重复口头禅，让玩笑服务于交流。',
+  systemPrompt: NORI_SYSTEM_PROMPT,
   theme: 'cyberpunk',
   status: 'STABLE',
   avatarType: 'argnori',
@@ -98,9 +98,7 @@ function ensureNoriPersona(personas: Persona[]): Persona[] {
     avatarType: 'argnori',
     name: saved.name === 'ARGNori' ? noriPersona.name : saved.name,
     subtitle: saved.subtitle === 'LIVE2D COMPANION // ARG SIGNAL' ? noriPersona.subtitle : saved.subtitle,
-    systemPrompt: saved.systemPrompt === noriPersona.systemPrompt.replace('你是 Nori，', '你是 ARGNori，')
-      ? noriPersona.systemPrompt
-      : saved.systemPrompt,
+    systemPrompt: migrateNoriSystemPrompt(saved.systemPrompt),
   }
   return [nori, ...personas.filter((persona) => persona.id !== noriPersona.id && persona.id !== 'argnori')]
 }
@@ -163,7 +161,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
   messages: [
     makeMessage(
       'construct',
-      'Nori 收到信号啦。有什么想一起完成的事，尽管说吧。',
+      noriGreeting(0),
     ),
   ],
   systemLogs: [
@@ -225,7 +223,9 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       themeConfig: themeConfigs[persona.theme],
       messages: preserveHistory
         ? state.messages
-        : [makeMessage('construct', `Protocol overwritten. ${persona.name} is back on the line.`)],
+        : [makeMessage('construct', persona.id === noriPersona.id
+          ? noriGreeting(state.affinities[persona.id] ?? 0)
+          : `Protocol overwritten. ${persona.name} is back on the line.`)],
       systemLogs: [
         `PROTOCOL OVERWRITE // ${persona.name}`,
         `AFFINITY // ${state.affinities[persona.id] ?? 0}/100`,
@@ -265,7 +265,10 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
   buildSystemPrompt: () => {
     const { currentPersona, affinities } = get()
     const profile = getSoulLinkProfile(affinities[currentPersona.id] ?? 0)
-    const prompt = `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nAffinity: ${profile.level}/100. SOUL_LINK protocol: ${profile.stage.toUpperCase()}. ${SOUL_LINK_PROTOCOLS[profile.stage]}\n\n${AFFINITY_PROTOCOL}`
+    const relationship = currentPersona.id === noriPersona.id
+      ? buildNoriRelationshipPrompt(profile.level)
+      : SOUL_LINK_PROTOCOLS[profile.stage]
+    const prompt = `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nAffinity: ${profile.level}/100. Display name: 神经同步率 / Neural synchronization. SOUL_LINK protocol: ${profile.stage.toUpperCase()}. ${relationship}\n\n${AFFINITY_PROTOCOL}`
     return currentPersona.id === noriPersona.id
       ? `${prompt}\n\n${ARGNORI_EXPRESSION_PROTOCOL}`
       : prompt

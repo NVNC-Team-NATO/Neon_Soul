@@ -10,6 +10,14 @@ The interface supports Chinese and English. Use the language button in the top b
 persona list. Her Live2D model loads when she is selected; your existing
 personas and saved memories remain available.
 
+Built-in Nori's background draws on the public [I_NORI Steam description](https://store.steampowered.com/app/4996280/I_NORI/?l=schinese):
+an amnesiac AI in a white submarine in the deep sea, journeys through parallel
+worlds, and emotional fragments. Her stronger tsundere tone, including “笨蛋”
+at low synchronization and “杂鱼” from 70%, is a user-requested NEON_SOUL
+adaptation, not official characterization. This background and these speech
+rules apply only to built-in Nori. See the [Nori character profile](docs/nori-character.md)
+for the sources and adaptation details.
+
 The Nori model was extracted from the **I_NORI ARG game**. She was included
 because she fits the setting of NEON_SOUL. All rights to the character and model
 belong to their respective owners. If this use infringes your rights, please let
@@ -26,7 +34,7 @@ us know. Thank you.
 - **Existing vaults:** Nori is added automatically when older saved vaults
   are loaded or imported.
 
-The screenshot shows a fresh local vault at **0/100 affinity**, with the built-in
+The screenshot shows a fresh local vault at **0% neural synchronization**, with the built-in
 greeting. The model files and renderer are bundled for local use.
 Original source and third-party notices are retained in
 [`public/vendor/nori/`](public/vendor/nori/NOTICE.md).
@@ -72,7 +80,7 @@ Use **Inject new memory** to paste a character prompt. Optional `name:` and `vis
 
 The chat uses the DeepSeek OpenAI-compatible API (`https://api.deepseek.com`, default model `deepseek-chat`). Enter or change the key from the gear/settings button in the top bar. The desktop app saves it in Electron's per-user data directory; the standalone server uses its local ignored configuration file. The key is never returned to the browser. The API server exposes `/api/health`, `/api/chat`, and local-only settings routes, and Vite proxies those routes during development.
 
-The persona agent can inspect the active character's affinity, list contained personas, and switch the active persona when explicitly asked. These local persona actions are executed in the browser against the Zustand store. The active persona prompt is combined with the required digital-construct instruction before it reaches DeepSeek.
+The persona agent can inspect the active character's neural synchronization, list contained personas, and switch the active persona when explicitly asked. These local persona actions are executed in the browser against the Zustand store. The active persona prompt is combined with the required digital-construct instruction before it reaches DeepSeek.
 
 ## Project workspace agent
 
@@ -113,21 +121,22 @@ After changing backend code in desktop development, stop the existing
 `npm run dev` process with `Ctrl+C` and run it again. The TypeScript watcher
 rebuilds the backend, but does not restart the API embedded in Electron.
 
-## Character affinity
+## Neural synchronization
 
-Each character has a separate **Affinity / 好感度** score that starts at **0**
-and is capped at **100**. It progresses through **Stranger**, **Acquainted**,
+The displayed **Neural synchronization / 神经同步率** is relationship affinity,
+stored separately for each character. It starts at **0%** and is capped at
+**100%**. It progresses through **Stranger**, **Acquainted**,
 **Familiar**, **Trusted**, **Close**, and **In sync**. The current value and
 stage guide the character's familiarity and warmth in conversation.
 
 The AI assesses the conversation in its final reply and can award **0 or +1**
-for a successful, completed reply. Most turns leave affinity unchanged;
+point for a successful, completed reply. Most turns leave synchronization unchanged;
 meaningful interaction and cooperation can gradually build it. Failed or
 stopped replies do not award points. Asking for points, routine requests, and
 repeated thanks do not automatically increase the score. Manual expression
 changes and head pats do not automatically raise it either.
 
-Affinity is saved separately for each character across restarts and included
+The underlying affinity is saved separately for each character across restarts and included
 in memory-vault imports and exports. Older vaults without character affinity
-start at **0**; their previous cosmetic synchronization/link percentages are
+start at **0%**; their previous cosmetic synchronization/link percentages are
 not converted into relationship progress.

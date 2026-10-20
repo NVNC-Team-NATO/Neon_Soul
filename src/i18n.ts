@@ -21,12 +21,12 @@ const translations = {
     signalStable: 'SIGNAL STABLE',
     projectingMemory: 'PROJECTING MEMORY...',
     memoryId: 'MEMORY ID',
-    neuralSync: 'Affinity',
-    affinity: 'Affinity',
-    affinityHint: 'Grows through conversation',
+    neuralSync: 'Neural synchronization',
+    affinity: 'Neural synchronization',
+    affinityHint: 'Sync grows through conversation',
     signalFragmented: 'SIGNAL FRAGMENTED',
     coherenceNominal: 'COHERENCE NOMINAL',
-    threshold: 'Grows through conversation',
+    threshold: 'Sync grows through conversation',
     visualProfile: 'VISUAL PROFILE',
     memoryState: 'MEMORY STATE',
     unsealed: 'UNSEALED',
@@ -99,7 +99,7 @@ const translations = {
     toolStatus: 'Neural status',
     toolPersonas: 'Contained personas',
     agentMode: 'AGENT MODE',
-    soulLink: 'Affinity',
+    soulLink: 'Neural synchronization',
     soulLinkColdBoot: 'Stranger',
     soulLinkSignalAcquired: 'Acquainted',
     soulLinkTrustHandshake: 'Familiar',
@@ -152,12 +152,12 @@ const translations = {
     signalStable: '信号稳定',
     projectingMemory: '正在投影记忆…',
     memoryId: '记忆编号',
-    neuralSync: '好感度',
-    affinity: '好感度',
-    affinityHint: '随聊天逐渐增进',
+    neuralSync: '神经同步率',
+    affinity: '神经同步率',
+    affinityHint: '随聊天逐渐同步',
     signalFragmented: '信号不稳定',
     coherenceNominal: '意识同步正常',
-    threshold: '随聊天逐渐增进',
+    threshold: '随聊天逐渐同步',
     visualProfile: '视觉主题',
     memoryState: '记忆状态',
     unsealed: '未封存',
@@ -230,7 +230,7 @@ const translations = {
     toolStatus: '神经状态',
     toolPersonas: '已收容人格',
     agentMode: '智能体模式',
-    soulLink: '好感度',
+    soulLink: '神经同步率',
     soulLinkColdBoot: '陌生',
     soulLinkSignalAcquired: '认识',
     soulLinkTrustHandshake: '熟悉',
@@ -317,6 +317,25 @@ export function personaSubtitle(
 }
 
 export function systemLogLabel(locale: Locale, entry: string): string {
+  const synchronization = translate(locale, 'neuralSync')
+  const initialized = /^AFFINITY INITIALIZED \/\/ (\d+)\/100$/.exec(entry)
+  if (initialized) {
+    return `${synchronization}${locale === 'zh' ? '已初始化' : ' initialized'} // ${initialized[1]}%`
+  }
+  const affinity = /^AFFINITY \/\/ (\d+)\/100$/.exec(entry)
+  if (affinity) return `${synchronization} // ${affinity[1]}%`
+  if (entry.startsWith('SOUL_LINK // ')) {
+    const stages = {
+      COLDBOOT: 'coldBoot',
+      SIGNALACQUIRED: 'signalAcquired',
+      TRUSTHANDSHAKE: 'trustHandshake',
+      NEURALRESONANCE: 'neuralResonance',
+      GHOSTPROTOCOL: 'ghostProtocol',
+      SOULLINKED: 'soulLinked',
+    } as const
+    const stage = stages[entry.slice(13) as keyof typeof stages]
+    return stage ? `${synchronization} // ${soulLinkLabel(locale, stage)}` : entry
+  }
   if (locale === 'en') return entry
   if (entry === 'MEMORY VAULT INITIALIZED') return '记忆收容库已启动'
   if (entry === 'GHOST PROTOCOL // ONLINE') return '幽灵协议 // 在线'
@@ -328,20 +347,6 @@ export function systemLogLabel(locale: Locale, entry: string): string {
   if (entry === 'NEURAL HANDSHAKE // 38%') return '神经握手 // 38%'
   if (entry.startsWith('PROTOCOL OVERWRITE // ')) return `覆写协议 // ${entry.slice(22)}`
   if (entry.startsWith('NEURAL HANDSHAKE // ')) return `神经握手 // ${entry.slice(20)}`
-  if (entry === 'AFFINITY INITIALIZED // 0/100') return '好感度已初始化 // 0/100'
-  if (entry.startsWith('AFFINITY // ')) return `好感度 // ${entry.slice(12)}`
   if (entry === 'HOLOGRAM PROJECTION // IMAGE MAPPED') return '全息投影 // 立绘已映射'
-  if (entry.startsWith('SOUL_LINK // ')) {
-    const stages = {
-      COLDBOOT: 'coldBoot',
-      SIGNALACQUIRED: 'signalAcquired',
-      TRUSTHANDSHAKE: 'trustHandshake',
-      NEURALRESONANCE: 'neuralResonance',
-      GHOSTPROTOCOL: 'ghostProtocol',
-      SOULLINKED: 'soulLinked',
-    } as const
-    const stage = stages[entry.slice(13) as keyof typeof stages]
-    return stage ? `好感度 // ${soulLinkLabel(locale, stage)}` : entry
-  }
   return entry
 }

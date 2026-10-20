@@ -228,15 +228,15 @@ function App() {
                     <h2>{currentPersona.name}<span className="title-dot">.</span></h2>
                     <p className="construct-subtitle">{personaSubtitle(locale, currentPersona.id, currentPersona.theme, currentPersona.subtitle)}</p>
                     <div className="sync-readout affinity-readout">
-                      <div><span>{t('affinity')}</span><strong>{affinity}<small> / 100</small></strong></div>
+                      <div><span>{t('neuralSync')}</span><strong>{affinity}<small>%</small></strong></div>
                       <div
                         className="soul-link-nodes"
                         role="meter"
-                        aria-label={t('affinity')}
+                        aria-label={t('neuralSync')}
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={affinity}
-                        aria-valuetext={`${affinity} / 100 · ${soulLinkLabel(locale, getSoulLinkProfile(affinity).stage)}`}
+                        aria-valuetext={`${affinity}% · ${soulLinkLabel(locale, getSoulLinkProfile(affinity).stage)}`}
                       >
                         {Array.from({ length: 6 }, (_, index) => (
                           <span aria-hidden="true" className={index < Math.ceil(affinity / 100 * 6) ? 'active' : ''} key={index} />
