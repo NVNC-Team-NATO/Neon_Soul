@@ -236,3 +236,76 @@ test('normal messages, affinity completions, and portrait changes do not invalid
   usePersonaStore.getState().setAvatar('new-portrait.png')
   assert.equal(usePersonaStore.getState().conversationRevision, revision)
 })
+
+test('completed Nori replies retain each supported native reaction without changing the affinity award', () => {
+  for (const motion of ['nod', 'shake', 'excited', 'angry', 'troubled', 'dizzy']) {
+    usePersonaStore.getState().completeReply('nori', `motion-${motion}`, '（她轻轻回应。）\n\n我听见了。', '07_Smile', 0, motion)
+    const message = usePersonaStore.getState().messages.at(-1)!
+    assert.equal(message.motion, motion)
+    assert.equal(message.personaId, 'nori')
+    assert.equal(message.expression, '07_Smile')
+  }
+  assert.equal(usePersonaStore.getState().affinities.nori, 0)
+})
+
+test('unsupported, non-Nori, stale, and duplicate reactions never become executable reply metadata', () => {
+  for (const motion of ['hug', 'walk', 'Nod', '__proto__', 'constructor', ' nod', 'nod ', '']) {
+    usePersonaStore.getState().completeReply('nori', `invalid-motion-${motion}`, '普通完整回复。', undefined, 0, motion)
+    assert.equal(Object.hasOwn(usePersonaStore.getState().messages.at(-1)!, 'motion'), false)
+  }
+  usePersonaStore.getState().completeReply('nori', 'motion-once', '点一次头。', undefined, 1, 'nod')
+  const afterFirst = usePersonaStore.getState()
+  afterFirst.completeReply('nori', 'motion-once', '重复请求摇头。', undefined, 1, 'shake')
+  assert.equal(usePersonaStore.getState(), afterFirst)
+  assert.equal(afterFirst.messages.at(-1)?.motion, 'nod')
+  assert.equal(afterFirst.affinities.nori, 1)
+
+  for (const persona of initial.personas.filter(({ id }) => id !== 'nori')) {
+    usePersonaStore.getState().syncPersona(persona.id, true)
+    usePersonaStore.getState().completeReply(persona.id, `other-motion-${persona.id}`, 'A completed reply.', undefined, 0, 'nod')
+    const message = usePersonaStore.getState().messages.at(-1)!
+    assert.equal(message.personaId, persona.id)
+    assert.equal(Object.hasOwn(message, 'motion'), false)
+  }
+  const state = usePersonaStore.getState()
+  state.completeReply('nori', 'stale-motion', 'Stale motion.', undefined, 1, 'nod')
+  assert.equal(usePersonaStore.getState(), state)
+})
+
+test('all new messages identify their author, while local output and partial replies never receive a motion', () => {
+  assert.ok(initial.messages.every(({ personaId }) => personaId === 'nori'))
+  for (const persona of initial.personas) {
+    usePersonaStore.getState().syncPersona(persona.id)
+    assert.equal(usePersonaStore.getState().messages[0].personaId, persona.id)
+    usePersonaStore.getState().addMessage('operator', 'Please continue.')
+    usePersonaStore.getState().addMessage('construct', 'Partial reply; stopped before completion.', '07_Smile')
+    for (const message of usePersonaStore.getState().messages.slice(-2)) {
+      assert.equal(message.personaId, persona.id)
+      assert.equal(Object.hasOwn(message, 'motion'), false)
+      assert.equal(Object.hasOwn(message, 'turnId'), false)
+    }
+  }
+  usePersonaStore.getState().injectData('name: New author\nBe a calm collaborator.')
+  const injected = usePersonaStore.getState()
+  assert.equal(injected.messages[0].personaId, injected.currentPersona.id)
+  assert.ok(Object.values(injected.affinities).every((value) => value === 0))
+})
+
+test('vault restoration preserves explicit motion authorship but never guesses the author of legacy messages', () => {
+  const snapshot = saved({
+    affinityVersion: 1,
+    affinities: { nori: 12 },
+    messages: [
+      { id: 'legacy-unattributed', sender: 'construct', content: '(Just an old parenthetical.)', time: '10:01' },
+      { id: 'explicit-motion', sender: 'construct', content: 'A finished Nori reply.', time: '10:02', personaId: 'nori', turnId: 'kept-motion', motion: 'nod' },
+    ],
+  })
+  usePersonaStore.getState().replacePersistedState(snapshot)
+  const state = usePersonaStore.getState()
+  assert.deepEqual(state.messages, snapshot.messages)
+  assert.equal(Object.hasOwn(state.messages[0], 'personaId'), false)
+  assert.equal(Object.hasOwn(state.messages[0], 'motion'), false)
+  state.completeReply('nori', 'kept-motion', 'Replayed saved reply.', undefined, 1, 'shake')
+  assert.equal(usePersonaStore.getState().messages.length, 2)
+  assert.equal(usePersonaStore.getState().affinities.nori, 12)
+})

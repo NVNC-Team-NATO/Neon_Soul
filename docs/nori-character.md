@@ -50,3 +50,36 @@ never copied into the other personas.
 Existing saves using the previous built-in Nori prompt upgrade automatically.
 Custom prompts, character names, portraits, chat history, and earned scores
 remain intact.
+
+## Appearance and action narration
+
+The bundled Live2D model, rather than a different Nori from another setting,
+anchors descriptions: silver-white bobbed hair with longer side strands, pale
+mint eyes, a large black/teal bow with ribbons, and a black/white dress with
+wide dark sleeves and mint accents. The bow is a hair accessory, not animal
+ears; ribbons are not a tail. Unspecified details of the user's appearance
+are not invented either.
+
+In companion scenes Nori can narrate one or two action paragraphs, with one
+to three sentences each, using full-width parentheses before or between her
+spoken lines. Describe movement, hesitation, gaze, distance and small clothing
+details naturally, instead of reducing every interaction to “(hugs).” Actions
+follow the current relationship and context, without deciding the user's
+response. Practical technical answers do not need decorative narration.
+
+Only explicitly attributed Nori messages receive the separate action styling;
+operator messages, other personas and untagged old messages stay ordinary
+text. The original content remains unchanged in saved history. Code fences,
+inline code, equations and explanatory parentheses are not treated as actions.
+
+The AI can select one of the six native `Reactions` in the shipped model:
+`nod`, `shake`, `excited`, `angry`, `troubled`, or `dizzy`. Each plays once and
+returns to idle. Expressions still follow the dialogue. There is no bundled
+full hugging animation: an embrace is narrated, while the visible character
+uses supported expressions and reactions.
+
+Native reactions run only for newly completed replies, never from loading or
+importing saved history. Stopped or failed replies cannot trigger a reaction.
+Manual expressions, sleeping and head pats take priority; reduced-motion
+preferences disable automatic reply reactions. Neither narration nor motion
+changes the synchronization scoring rule.

@@ -3,9 +3,12 @@ import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ShieldCheck, 
 import { runAgentTask, type AgentToolCall, type AgentTurn, type AgentReply } from '../agent'
 import { parseCompanionReply } from '../conversation-metadata'
 import { desktop } from '../desktop'
+import { isNoriConstructMessage } from '../nori-narrative'
 import { usePersonaStore } from '../store/usePersonaStore'
 import { translate, type Locale } from '../i18n'
 import type { Persona, TerminalMessage } from '../types'
+import { NoriMessage } from './NoriMessage'
+import './NoriMessage.css'
 
 interface TerminalWindowProps {
   locale: Locale
@@ -387,6 +390,7 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
         finalReply.content,
         agentStore.currentPersona.avatarType === 'argnori' ? finalReply.expression : undefined,
         finalReply.affinityDelta,
+        request.personaId === 'nori' ? finalReply.motion : undefined,
       )
     } catch (error) {
       if (activeRequestRef.current === request && generatedContent) {
@@ -458,7 +462,9 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
                 <span>{message.sender === 'construct' ? currentPersona.name : t('operator')}</span>
                 <time>{message.time}</time>
               </div>
-              <p>{displayMessage(message, locale, currentPersona.name)}</p>
+              {isNoriConstructMessage(message)
+                ? <NoriMessage content={displayMessage(message, locale, currentPersona.name)} />
+                : <p>{displayMessage(message, locale, currentPersona.name)}</p>}
             </div>
           </article>
         ))}
@@ -471,7 +477,9 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
         {isBusy && partialReply && (
           <article className="message message-construct">
             <div className="message-avatar">N</div>
-            <div className="message-body"><p>{partialReply}</p></div>
+            <div className="message-body">{currentPersona.id === 'nori'
+              ? <NoriMessage content={partialReply} />
+              : <p>{partialReply}</p>}</div>
           </article>
         )}
         {errorMessage && (

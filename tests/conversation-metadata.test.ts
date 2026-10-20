@@ -93,3 +93,58 @@ test('leaves the legacy expression-only parser contract available', () => {
     content: '[[expression:07_Smile] literal text',
   })
 })
+
+test('accepts each native reaction in every order with expression and affinity headers', () => {
+  const motions = ['nod', 'shake', 'excited', 'angry', 'troubled', 'dizzy']
+  for (const motion of motions) {
+    const motionTag = `[[motion:${motion}]]`
+    const expression = '[[expression:07_Smile]]'
+    const affinity = '[[affinity:+1]]'
+    for (const headers of [
+      [motionTag, expression, affinity], [motionTag, affinity, expression],
+      [expression, motionTag, affinity], [expression, affinity, motionTag],
+      [affinity, motionTag, expression], [affinity, expression, motionTag],
+    ]) {
+      assert.deepEqual(parseCompanionReply(` \n${headers.join('\n')}\n（她轻轻点头，银白的发梢晃了晃。）\n\n继续吧。`), {
+        motion, expression: '07_Smile', affinityDelta: 1,
+        content: '（她轻轻点头，银白的发梢晃了晃。）\n\n继续吧。',
+      }, `${motion}: ${headers.join('')}`)
+    }
+  }
+  assert.deepEqual(parseCompanionReply('[[MOTION:nod]]明白了。'), {
+    motion: 'nod', content: '明白了。', affinityDelta: 0,
+  })
+})
+
+test('invalid native reactions never activate a gesture but keep independent valid metadata and prose', () => {
+  for (const motion of ['hug', 'walk', 'tilt', 'lean', 'Nod', 'SHAKE', '', ' nod', 'nod ', '__proto__', 'constructor', 'nod,shake']) {
+    assert.deepEqual(parseCompanionReply(`[[motion:${motion}]][[expression:04_Shy]][[affinity:+1]]（她犹豫片刻，缓缓靠近。）\n\n我听着呢。`), {
+      content: '（她犹豫片刻，缓缓靠近。）\n\n我听着呢。', expression: '04_Shy', affinityDelta: 1,
+    }, motion)
+  }
+})
+
+test('duplicate or malformed motion headers fail closed without duplicating reactions', () => {
+  for (const [first, second] of [['nod', 'nod'], ['nod', 'shake'], ['hug', 'nod'], ['nod', 'hug']]) {
+    assert.deepEqual(parseCompanionReply(`[[motion:${first}]][[affinity:0]][[motion:${second}]]回答保留。`), {
+      content: '回答保留。', affinityDelta: 0,
+    })
+  }
+  for (const header of ['[[motion=nod]]', '[[motion:nod]', '[[motion]]']) {
+    assert.deepEqual(parseCompanionReply(`${header}回答保留。`), { content: '回答保留。', affinityDelta: 0 }, header)
+    assert.deepEqual(parseCompanionReply(`${header}[[motion:nod]]回答保留。`), { content: '回答保留。', affinityDelta: 0 }, header)
+  }
+  assert.deepEqual(parseCompanionReply('[[motion:nod'), { content: '', affinityDelta: 0 })
+  assert.deepEqual(parseCompanionReply('[[motion:nod\n回答保留。'), { content: '回答保留。', affinityDelta: 0 })
+})
+
+test('motion examples inside normal prose or code stay literal and cannot trigger an animation', () => {
+  const body = '说明：[[motion:nod]] 是控制标签示例。\n\n```text\n[[motion:shake]]\n```\n\n（她理了理袖口，继续解释。）'
+  assert.deepEqual(parseCompanionReply(body), { content: body, affinityDelta: 0 })
+  assert.deepEqual(parseCompanionReply(`[[affinity:0]][[expression:12_Serious]]${body}`), {
+    content: body, expression: '12_Serious', affinityDelta: 0,
+  })
+  assert.deepEqual(parseCompanionReply('[[motionExample:nod]][[motion:nod]] literal text'), {
+    content: '[[motionExample:nod]][[motion:nod]] literal text', affinityDelta: 0,
+  })
+})

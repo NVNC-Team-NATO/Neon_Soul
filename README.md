@@ -28,6 +28,13 @@ us know. Thank you.
 - **16 expressions:** choose an expression below the model, or use **Auto** to
   follow her replies. Automatic expressions fade back to the default after a
   short pause; manual selections stay until you change or reset them.
+- **Expressive replies:** Nori can pair dialogue with detailed action paragraphs,
+  grounded in her silver-white hair, mint eyes, black/teal bow, and black/white
+  outfit. Action narration is styled separately from speech. DeepSeek chooses
+  fitting expressions and can trigger six bundled reactions: nod, head shake,
+  excitement, anger, worry, and dizziness. Hugs are narrated roleplay; the model
+  does not include a complete hugging animation. Manual expressions, sleep,
+  head pats, and reduced-motion preferences take priority over reply reactions.
 - **Head pats:** hold the head and stroke left/right for about a second. You can
   also focus the head with Tab and hold Space. Her head follows the gesture and
   she briefly looks happy. Sleeping disables head pats until she wakes.
@@ -65,7 +72,8 @@ npm start
 
 Use `npm run build` for a production build and `npm run lint` to check the source.
 Use `npm run test:nori` to check vault migration, affinity scoring and persistence,
-reply metadata, expression timing/priority, and canvas resizing.
+reply metadata, action narration, native reaction priority, expression timing,
+and canvas resizing.
 Use `npm run test:agent` to check long-task generation, continuation, cancellation,
 API request handling, and chunked file writes.
 Use `npm start` to launch the built Electron desktop app, or `npm run dist` to create a Windows NSIS installer in `release/`. `npm run start:server` remains available for starting only the Express server.

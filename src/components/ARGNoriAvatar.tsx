@@ -9,6 +9,7 @@ import { loadCubismCore } from '../live2d/load-core'
 import { HeadPat } from '../live2d/head-pat'
 import { createHeadPatPlugin } from '../live2d/head-pat-plugin'
 import { bindHeadPat } from '../live2d/bind-head-pat'
+import { appendedConstructReplies, ReplyMotionController, type ReplyMotionName } from '../live2d/reply-motions'
 import './ARGNoriAvatar.css'
 
 export function ARGNoriAvatar({ locale }: { locale: Locale }) {
@@ -19,6 +20,7 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [expression, setExpression] = useState<ExpressionSnapshot>({ expression: '00_Default', mode: 'automatic' })
   const [pats, setPats] = useState(0)
+  const [motion, setMotion] = useState<ReplyMotionName | null>(null)
   const chinese = locale === 'zh'
 
   useEffect(() => {
@@ -31,30 +33,70 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
     let removePat: (() => void) | undefined
     let visibility: (() => void) | undefined
     const gesture = new HeadPat()
+    const motions = new ReplyMotionController((next) => { if (!disposed) setMotion(next) })
+    setMotion(null)
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const reducedMotionChanged = () => motions.setReducedMotion(reducedMotion.matches)
+    reducedMotionChanged()
+    reducedMotion.addEventListener('change', reducedMotionChanged)
     const manager = new ExpressionManager((next) => {
       setExpression(next)
       model?.setExpression(next.expression)
       gesture.enabled = next.expression !== 'Sleep'
-      if (model) {
-        const step = { group: 'Idle', index: next.expression === 'Sleep' ? 1 : 0, loop: true }
-        model.setIdleSequence(step)
-        model.startMotion({ steps: step })
-      }
+      motions.updateExpression(next)
     })
     managerRef.current = manager
     setExpression(manager.snapshot())
     // Seeded/imported history stays silent; only newly appended replies animate.
     const unsubscribe = usePersonaStore.subscribe((state, previous) => {
       if (state.messages === previous.messages) return
-      const previousLast = previous.messages.at(-1)?.id
-      const position = previousLast ? state.messages.findIndex(({ id }) => id === previousLast) : -1
-      if (previousLast && position < 0) { manager.reset(); return }
-      for (const message of state.messages.slice(position + 1)) {
-        if (message.sender === 'construct') {
-          manager.request(isExpressionName(message.expression) ? message.expression : '00_Default')
-        }
+      const replacedHistory = state.personas !== previous.personas ||
+        state.currentPersona.id !== previous.currentPersona.id ||
+        previous.messages.some((message, index) => state.messages[index]?.id !== message.id)
+      if (replacedHistory) { motions.cancel(); manager.reset(); return }
+      for (const message of appendedConstructReplies(state.messages, previous.messages)) {
+        if (message.personaId !== 'nori' && message.personaId !== 'argnori') continue
+        const replyExpression = isExpressionName(message.expression) ? message.expression : '00_Default'
+        manager.request(replyExpression)
+        motions.request(message.motion, replyExpression)
       }
     })
+    let patPointer: number | null = null
+    let patKeyboard = false
+    const syncPatPriority = () => motions.setHeadPatActive(patPointer !== null || patKeyboard)
+    const patPointerStart = (event: PointerEvent) => {
+      if (surface.disabled || event.button !== 0 || patPointer !== null) return
+      patPointer = event.pointerId
+      syncPatPriority()
+    }
+    const patPointerEnd = (event: PointerEvent) => {
+      if (event.pointerId !== patPointer) return
+      patPointer = null
+      syncPatPriority()
+    }
+    const patKeyStart = (event: KeyboardEvent) => {
+      if (surface.disabled || (event.code !== 'Space' && event.key !== ' ')) return
+      patKeyboard = true
+      syncPatPriority()
+    }
+    const patKeyEnd = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' && event.key !== ' ') return
+      patKeyboard = false
+      syncPatPriority()
+    }
+    const clearPatPriority = () => {
+      patPointer = null
+      patKeyboard = false
+      syncPatPriority()
+    }
+    surface.addEventListener('pointerdown', patPointerStart, true)
+    window.addEventListener('pointerup', patPointerEnd)
+    window.addEventListener('pointercancel', patPointerEnd)
+    surface.addEventListener('lostpointercapture', patPointerEnd)
+    surface.addEventListener('keydown', patKeyStart, true)
+    window.addEventListener('keyup', patKeyEnd)
+    surface.addEventListener('blur', clearPatPriority)
+    window.addEventListener('blur', clearPatPriority)
     setStatus('loading')
     void loadCubismCore().then(async () => {
       if (disposed) return
@@ -74,14 +116,14 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
       const initialExpression = manager.snapshot().expression
       model.setExpression(initialExpression)
       gesture.enabled = initialExpression !== 'Sleep'
-      model.setIdleSequence({ group: 'Idle', index: initialExpression === 'Sleep' ? 1 : 0, loop: true })
+      motions.attach(model)
       session.start()
       removePat = bindHeadPat(surface, canvas, model, gesture, () => {
         manager.headPat()
         setPats((count) => count + 1)
       })
       visibility = () => {
-        if (document.hidden) { session.stop(); gesture.end() }
+        if (document.hidden) { motions.cancel(); clearPatPriority(); session.stop(); gesture.end() }
         else session.start()
       }
       document.addEventListener('visibilitychange', visibility)
@@ -90,6 +132,7 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
       if (disposed) return
       console.error('ARGNori model failed to load:', error)
       removePat?.()
+      motions.dispose()
       engine?.dispose()
       model = null
       setStatus('error')
@@ -97,9 +140,19 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
     return () => {
       disposed = true
       unsubscribe()
+      motions.dispose()
       manager.dispose()
       managerRef.current = null
       removePat?.()
+      reducedMotion.removeEventListener('change', reducedMotionChanged)
+      surface.removeEventListener('pointerdown', patPointerStart, true)
+      window.removeEventListener('pointerup', patPointerEnd)
+      window.removeEventListener('pointercancel', patPointerEnd)
+      surface.removeEventListener('lostpointercapture', patPointerEnd)
+      surface.removeEventListener('keydown', patKeyStart, true)
+      window.removeEventListener('keyup', patKeyEnd)
+      surface.removeEventListener('blur', clearPatPriority)
+      window.removeEventListener('blur', clearPatPriority)
       if (visibility) document.removeEventListener('visibilitychange', visibility)
       model = null
       engine?.dispose()
@@ -110,7 +163,7 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
   const label = chinese ? active.zh : active.en
 
   return (
-    <div className="argnori-avatar" data-model="argnori" data-status={status} data-expression={expression.expression} data-mode={expression.mode}>
+    <div className="argnori-avatar" data-model="argnori" data-status={status} data-expression={expression.expression} data-mode={expression.mode} data-motion={motion ?? 'idle'}>
       <div className="argnori-stage">
         <div className="argnori-halo" aria-hidden="true" />
         <canvas ref={canvasRef} aria-label={chinese ? 'Nori 动态角色' : 'Nori animated character'} role="img" />

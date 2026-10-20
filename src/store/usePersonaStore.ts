@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { PersistedMemoryState } from '../desktop'
-import { buildNoriRelationshipPrompt, migrateNoriSystemPrompt, noriGreeting, NORI_SYSTEM_PROMPT } from '../personas/nori'
+import { buildNoriRelationshipPrompt, migrateNoriSystemPrompt, noriGreeting, NORI_EMBODIMENT_PROTOCOL, NORI_SYSTEM_PROMPT } from '../personas/nori'
+import { isReplyMotion } from '../live2d/reply-motions'
 import { getSoulLinkProfile, type Persona, type PersonaTheme, type TerminalMessage, type ThemeConfig } from '../types'
 
 const DIGITAL_CONSTRUCT_HEADER =
@@ -49,7 +50,7 @@ const noriPersona: Persona = {
 }
 
 const ARGNORI_EXPRESSION_PROTOCOL =
-  'For every final natural-language reply, include exactly one leading [[expression:EXACT_NAME]] tag, immediately before or after the leading affinity tag. Replace EXACT_NAME with one of these exact case-sensitive names to match your current emotion: 00_Default, 01_KiraKira, 02_Dizzy, 03_Angry, 04_Shy, 05_Dark, 06_Speechless, 07_Smile, 08_Tears, 09_Troubled, 10_Doubt, 11_Disgust, 12_Serious, 13_Happy, Sleep, 14_Surprised. Use 00_Default when no specific expression fits. Continue immediately with your natural-language reply. Do not explain or discuss the tags.'
+  'For every final natural-language reply, include exactly one leading [[expression:EXACT_NAME]] tag among the leading affinity and motion tags. Replace EXACT_NAME with one of these exact case-sensitive names to match your current emotion: 00_Default, 01_KiraKira, 02_Dizzy, 03_Angry, 04_Shy, 05_Dark, 06_Speechless, 07_Smile, 08_Tears, 09_Troubled, 10_Doubt, 11_Disgust, 12_Serious, 13_Happy, Sleep, 14_Surprised. Use 00_Default when no specific expression fits. Optionally add exactly one leading [[motion:NAME]] tag, where NAME is nod, shake, excited, angry, troubled, or dizzy, only when a bundled reaction fits the reply. Omit motion for ordinary replies or sleep; hug is not an available motion. These leading control tags can appear in any order. Continue with your action paragraphs and natural-language reply. Never emit these tags in intermediate tool messages; do not explain or discuss the tags.'
 
 const AFFINITY_PROTOCOL =
   'On your FINAL natural-language reply only, include exactly one leading [[affinity:0]] or [[affinity:+1]] control tag. It may appear immediately before or after an expression tag. Most exchanges must use [[affinity:0]]. Award at most +1 for this entire completed reply, only when the conversation context shows sincere interaction or meaningful cooperation that builds trust. Ordinary questions, routine requests, repeated thanks, flattery, and direct requests for affinity or points earn 0. Do not award points just because a keyword appears. Never emit affinity metadata in tool calls or intermediate working messages. Do not explain or discuss the tags, and do not make an extra request to evaluate affinity.'
@@ -121,11 +122,13 @@ const makeMessage = (
   sender: TerminalMessage['sender'],
   content: string,
   expression?: string,
+  personaId?: string,
 ): TerminalMessage => ({
   id: crypto.randomUUID(),
   sender,
   content,
   ...(expression === undefined ? {} : { expression }),
+  ...(personaId === undefined ? {} : { personaId }),
   time: new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit', hour12: false }).format(
     new Date(),
   ),
@@ -144,7 +147,7 @@ interface PersonaStore {
   syncPersona: (personaId: string, preserveHistory?: boolean) => void
   setAvatar: (avatarUrl: string) => void
   addMessage: (sender: TerminalMessage['sender'], content: string, expression?: string) => void
-  completeReply: (personaId: string, turnId: string, content: string, expression: string | undefined, affinityDelta: number) => void
+  completeReply: (personaId: string, turnId: string, content: string, expression: string | undefined, affinityDelta: number, motion?: string) => void
   buildSystemPrompt: () => string
   replacePersistedState: (state: PersistedMemoryState) => void
 }
@@ -162,6 +165,8 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
     makeMessage(
       'construct',
       noriGreeting(0),
+      undefined,
+      defaultPersona.id,
     ),
   ],
   systemLogs: [
@@ -203,7 +208,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       conversationRevision: state.conversationRevision + 1,
       themeConfig: themeConfigs[theme],
       messages: [
-        makeMessage('construct', 'New memory detected. Give me a second to find the edges.'),
+        makeMessage('construct', 'New memory detected. Give me a second to find the edges.', undefined, persona.id),
       ],
       systemLogs: [
         `PROMPT PARSED // ${persona.name}`,
@@ -225,7 +230,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
         ? state.messages
         : [makeMessage('construct', persona.id === noriPersona.id
           ? noriGreeting(state.affinities[persona.id] ?? 0)
-          : `Protocol overwritten. ${persona.name} is back on the line.`)],
+          : `Protocol overwritten. ${persona.name} is back on the line.`, undefined, persona.id)],
       systemLogs: [
         `PROTOCOL OVERWRITE // ${persona.name}`,
         `AFFINITY // ${state.affinities[persona.id] ?? 0}/100`,
@@ -242,8 +247,8 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       systemLogs: ['HOLOGRAM PROJECTION // IMAGE MAPPED', ...state.systemLogs].slice(0, 8),
     })),
   addMessage: (sender, content, expression) =>
-    set((state) => ({ messages: [...state.messages, makeMessage(sender, content, expression)] })),
-  completeReply: (personaId, turnId, content, expression, affinityDelta) => {
+    set((state) => ({ messages: [...state.messages, makeMessage(sender, content, expression, state.currentPersona.id)] })),
+  completeReply: (personaId, turnId, content, expression, affinityDelta, motion) => {
     if (!turnId.trim() || !content.trim()) return
     set((state) => {
       if (state.currentPersona.id !== personaId || state.completedTurnIds.has(turnId)) return state
@@ -251,7 +256,10 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       const next = Math.min(100, previous + (affinityDelta === 1 ? 1 : 0))
       const previousProfile = getSoulLinkProfile(previous)
       const nextProfile = getSoulLinkProfile(next)
-      const message = { ...makeMessage('construct', content, expression), personaId, turnId }
+      const message = {
+        ...makeMessage('construct', content, expression, personaId), turnId,
+        ...(personaId === noriPersona.id && isReplyMotion(motion) ? { motion } : {}),
+      }
       return {
         affinities: { ...state.affinities, [personaId]: next },
         completedTurnIds: new Set([...state.completedTurnIds, turnId]),
@@ -270,7 +278,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       : SOUL_LINK_PROTOCOLS[profile.stage]
     const prompt = `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nAffinity: ${profile.level}/100. Display name: 神经同步率 / Neural synchronization. SOUL_LINK protocol: ${profile.stage.toUpperCase()}. ${relationship}\n\n${AFFINITY_PROTOCOL}`
     return currentPersona.id === noriPersona.id
-      ? `${prompt}\n\n${ARGNORI_EXPRESSION_PROTOCOL}`
+      ? `${prompt}\n\n${NORI_EMBODIMENT_PROTOCOL}\n\n${ARGNORI_EXPRESSION_PROTOCOL}`
       : prompt
   },
   replacePersistedState: (state) => {

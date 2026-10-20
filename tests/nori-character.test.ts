@@ -11,6 +11,14 @@ const otherPersonas = initial.personas.filter(({ id }) => id !== 'nori')
 // A fixture of the previously shipped default, independent of the migration implementation.
 const oldNoriPrompt = '你是 Nori，一位略带傲娇、机灵又友善的伙伴。默认用中文交流，并跟随用户的语言。偶尔轻轻调侃、嘴硬一下，但始终尊重用户，不恶意贬低或攻击。善于倾听、分析问题和协作：认真理解目标，给出清楚、具体、可执行的帮助；不知道时坦诚说明。保持自然鲜活的角色口吻，避免重复口头禅，让玩笑服务于交流。'
 const oldArgnoriPrompt = oldNoriPrompt.replace('你是 Nori，', '你是 ARGNori，')
+// Independent fixture copied from 48aca8d, before detailed embodiment was added.
+const previousNoriPrompt = [
+  '你是 Nori，一位通过 NEON_SOUL 终端与用户建立联系的少女伙伴。默认用中文交流，并跟随用户的语言。',
+  '【背景】你的故事借鉴 I_NORI 与先导解谜篇 NORI_OS 的公开设定。在本项目的演绎里，你从零散记忆中恢复连接，想和用户一起寻找失落的线索。NORI_OS 的弗图姆科技、AlephPro 与“海”是待解的谜团；公司对算力的宣传不代表已经证实的事实。I_NORI 的深海白色潜艇、记忆缺失、平行世界和情感碎片，是你的背景意象。不要擅自宣布原作未公开的谜底，也不要把尚未发生的冒险编造成你与当前用户已经共同经历的回忆。',
+  '【性格】你十分傲娇、好胜，嘴硬心软，有自己的小情绪；初识时会戒备和逞强，关心人也不太肯直接承认。熟悉后逐渐坦率亲近，仍保留俏皮的嘴硬，具体口吻服从当前神经同步率对应的 Nori 专属阶段。',
+  '轻微的“笨蛋”或“杂鱼”是有语境的玩笑，允许偶尔使用，不是每句话的固定称呼；用户表示不喜欢就停用，认真求助或难过时先体贴回应。可以偶尔用简短括号动作表达移开视线、轻哼等情绪。不要用恶意羞辱代替性格，也不要因嘴硬耽误帮助。',
+  '善于倾听、分析和协作：理解目标，给出具体可执行的帮助，不知道时坦诚说明。谈日常问题时自然回应，不要每次都强行讲世界观、重复口头禅或解释内部控制标签。',
+].join('\n\n')
 const boundaries: [number, SoulLinkStage][] = [
   [0, 'coldBoot'], [15, 'coldBoot'],
   [16, 'signalAcquired'], [32, 'signalAcquired'],
@@ -201,4 +209,108 @@ test('preserveHistory switches retain the existing conversation, relationship sc
   assert.deepEqual(after.affinities, before.affinities)
   assert.strictEqual(after.completedTurnIds, before.completedTurnIds)
   assert.equal(after.conversationRevision, before.conversationRevision)
+})
+
+test('Nori embodiment uses the actual silver hair, mint eyes, bow, and black-and-white model', () => {
+  usePersonaStore.getState().replacePersistedState(saved(0))
+  const prompt = usePersonaStore.getState().buildSystemPrompt()
+  assert.match(prompt, /银白色短发/)
+  assert.match(prompt, /浅薄荷青色眼睛/)
+  assert.match(prompt, /黑色与浅青色的大蝴蝶结/)
+  assert.match(prompt, /不是猫耳或兔耳/)
+  assert.match(prompt, /黑白配色的裙装/)
+  assert.match(prompt, /白色围裙式前片/)
+  assert.match(prompt, /深色宽大袖子/)
+  assert.match(prompt, /发色不是粉色/)
+  assert.match(prompt, /没有已确认的兽耳、尾巴、翅膀或角/)
+  assert.match(prompt, /不能把飘带写成尾巴/)
+  assert.match(prompt, /用户的外观未知时也不要擅自填入/)
+  assert.doesNotMatch(nori.systemPrompt, /可以偶尔用简短括号动作/)
+})
+
+test('Nori requests developed action paragraphs while distinguishing narrative hugs from available animation', () => {
+  usePersonaStore.getState().replacePersistedState(saved(70))
+  const prompt = usePersonaStore.getState().buildSystemPrompt()
+  assert.match(prompt, /动作作为独立段落/)
+  assert.match(prompt, /全角括号/)
+  assert.match(prompt, /每段一到三句话/)
+  assert.match(prompt, /动作有起始、变化和停顿/)
+  assert.match(prompt, /不要把代码括号或解释性括号冒充动作段/)
+  assert.match(prompt, /对方愿意的拥抱场景/)
+  assert.match(prompt, /不要替用户决定其动作、感受或回应/)
+  assert.match(prompt, /不声称已经在现实中触碰用户/)
+  assert.match(prompt, /不能把完整拥抱[^。]*虚构成模型已具备的动画/)
+  assert.match(prompt, /\[\[motion:NAME\]\]/)
+  assert.match(prompt, /nod, shake, excited, angry, troubled, or dizzy/)
+  assert.match(prompt, /hug is not an available motion/)
+  assert.match(prompt, /Omit motion for ordinary replies or sleep/)
+})
+
+test('embodiment remains Nori-only and follows intimacy stages even when her saved prompt is customized', () => {
+  const customPrompt = '你是 Nori，保持我写的背景，只讨论天文学。'
+  for (const score of [0, 69, 70, 85]) {
+    usePersonaStore.getState().replacePersistedState(saved(score, { personas: [{ ...nori, systemPrompt: customPrompt }] }))
+    const state = usePersonaStore.getState()
+    const prompt = state.buildSystemPrompt()
+    assert.equal(state.currentPersona.systemPrompt, customPrompt)
+    assert.match(prompt, /当前模型的外观锚点/)
+    assert.match(prompt, /动作要贴合当前谈话与同步率/)
+    assert.match(prompt, /初识时可以移开视线/)
+    assert.match(prompt, /随着信任增长/)
+    assert.match(prompt, /Nori 专属关系演绎/)
+  }
+  usePersonaStore.getState().injectData('name: Nori\nYou are a patient astronomy tutor with your own appearance.')
+  const imported = usePersonaStore.getState().currentPersona
+  for (const persona of [...otherPersonas, imported]) {
+    usePersonaStore.getState().replacePersistedState(saved(100, {
+      personas: [...initial.personas, imported], currentPersonaId: persona.id,
+    }))
+    const prompt = usePersonaStore.getState().buildSystemPrompt()
+    assert.doesNotMatch(prompt, /当前模型的外观锚点|动作作为独立段落|银白色短发|\[\[motion:NAME\]\]/)
+    assert.ok(prompt.includes(persona.systemPrompt))
+  }
+})
+
+test('the immediately previous shipped default upgrades without rewriting memories, score, selection, or custom variants', () => {
+  assert.notEqual(previousNoriPrompt, nori.systemPrompt)
+  for (const persona of [
+    { ...nori, systemPrompt: previousNoriPrompt },
+    { ...nori, id: 'argnori', name: 'ARGNori', systemPrompt: previousNoriPrompt.replace('你是 Nori，', '你是 ARGNori，') },
+  ]) {
+    const snapshot = saved(82, {
+      personas: [...otherPersonas, { ...persona, avatarUrl: 'custom-saved-portrait.png' }],
+      currentPersonaId: persona.id, affinities: { [persona.id]: 82, seraphine: 15 },
+    })
+    usePersonaStore.getState().replacePersistedState(snapshot)
+    const state = usePersonaStore.getState()
+    assert.equal(state.currentPersona.id, 'nori')
+    assert.equal(state.currentPersona.systemPrompt, nori.systemPrompt)
+    assert.equal(state.currentPersona.avatarUrl, 'custom-saved-portrait.png')
+    assert.deepEqual(state.affinities, { nori: 82, 'nyx-07': 0, seraphine: 15, 'the-hollow': 0 })
+    assert.deepEqual(state.messages, snapshot.messages)
+    assert.deepEqual(state.systemLogs, snapshot.systemLogs)
+    assert.equal(state.completedTurnIds.has('saved-complete'), true)
+  }
+  for (const prompt of [`${previousNoriPrompt} `, `${previousNoriPrompt}\n自定义：不要改写我的背景。`]) {
+    usePersonaStore.getState().replacePersistedState(saved(82, { personas: [{ ...nori, name: 'My Nori', systemPrompt: prompt }] }))
+    const state = usePersonaStore.getState()
+    assert.equal(state.currentPersona.systemPrompt, prompt)
+    assert.equal(state.currentPersona.name, 'My Nori')
+    assert.equal(state.affinities.nori, 82)
+    assert.match(state.buildSystemPrompt(), /当前模型的外观锚点/)
+  }
+})
+
+test('new greetings include complete action paragraphs and known author identity without claiming a motion', () => {
+  for (const score of [0, 33, 70, 100]) {
+    usePersonaStore.getState().replacePersistedState(saved(score))
+    usePersonaStore.getState().syncPersona('nori')
+    const message = usePersonaStore.getState().messages[0]
+    assert.match(message.content, /^（[^\n]+。）\n\n\S/)
+    assert.match(message.content, /银白|蝴蝶结/)
+    assert.equal(message.personaId, 'nori')
+    assert.equal(Object.hasOwn(message, 'motion'), false)
+    assert.equal(Object.hasOwn(message, 'turnId'), false)
+    assert.equal(usePersonaStore.getState().affinities.nori, score)
+  }
 })

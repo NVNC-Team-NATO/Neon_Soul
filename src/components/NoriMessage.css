@@ -1,0 +1,30 @@
+.message-body .nori-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.nori-message-speech {
+  color: #dce5e4;
+}
+
+.nori-message-action {
+  display: inline-block;
+  max-width: 100%;
+  padding: 9px 12px;
+  border-left: 2px solid rgba(137, 220, 224, .38);
+  border-radius: 0 7px 7px 0;
+  color: #9fbabf;
+  background: linear-gradient(110deg, rgba(111, 198, 209, .065), rgba(111, 198, 209, .015));
+  font-size: .94em;
+  font-style: italic;
+  line-height: 1.85;
+  letter-spacing: .015em;
+  vertical-align: top;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+@media (max-width: 640px) {
+  .nori-message-action { padding: 8px 10px; }
+}

@@ -47,7 +47,10 @@ export interface TerminalMessage {
   content: string
   time: string
   expression?: string
+  /** Optional native Live2D reaction, played only for a newly completed Nori reply. */
+  motion?: string
   /** Present only on a successfully completed AI reply. */
   turnId?: string
+  /** Author persona, also stored on greetings and partial replies. */
   personaId?: string
 }
