@@ -21,10 +21,12 @@ const translations = {
     signalStable: 'SIGNAL STABLE',
     projectingMemory: 'PROJECTING MEMORY...',
     memoryId: 'MEMORY ID',
-    neuralSync: 'NEURAL SYNCHRONIZATION',
+    neuralSync: 'Affinity',
+    affinity: 'Affinity',
+    affinityHint: 'Grows through conversation',
     signalFragmented: 'SIGNAL FRAGMENTED',
     coherenceNominal: 'COHERENCE NOMINAL',
-    threshold: 'THRESHOLD 80%',
+    threshold: 'Grows through conversation',
     visualProfile: 'VISUAL PROFILE',
     memoryState: 'MEMORY STATE',
     unsealed: 'UNSEALED',
@@ -97,13 +99,13 @@ const translations = {
     toolStatus: 'Neural status',
     toolPersonas: 'Contained personas',
     agentMode: 'AGENT MODE',
-    soulLink: 'SOUL_LINK',
-    soulLinkColdBoot: 'COLD BOOT',
-    soulLinkSignalAcquired: 'SIGNAL ACQUIRED',
-    soulLinkTrustHandshake: 'TRUST HANDSHAKE',
-    soulLinkNeuralResonance: 'NEURAL RESONANCE',
-    soulLinkGhostProtocol: 'GHOST PROTOCOL',
-    soulLinkSoulLinked: 'SOUL LINKED',
+    soulLink: 'Affinity',
+    soulLinkColdBoot: 'Stranger',
+    soulLinkSignalAcquired: 'Acquainted',
+    soulLinkTrustHandshake: 'Familiar',
+    soulLinkNeuralResonance: 'Trusted',
+    soulLinkGhostProtocol: 'Close',
+    soulLinkSoulLinked: 'In sync',
     selectWorkspace: 'CHANGE PROJECT',
     workspaceSelected: 'LOCAL FILES READY',
     apiSettingsTitle: 'DeepSeek connection',
@@ -150,10 +152,12 @@ const translations = {
     signalStable: '信号稳定',
     projectingMemory: '正在投影记忆…',
     memoryId: '记忆编号',
-    neuralSync: '神经同步率',
+    neuralSync: '好感度',
+    affinity: '好感度',
+    affinityHint: '随聊天逐渐增进',
     signalFragmented: '信号不稳定',
     coherenceNominal: '意识同步正常',
-    threshold: '同步阈值 80%',
+    threshold: '随聊天逐渐增进',
     visualProfile: '视觉主题',
     memoryState: '记忆状态',
     unsealed: '未封存',
@@ -226,13 +230,13 @@ const translations = {
     toolStatus: '神经状态',
     toolPersonas: '已收容人格',
     agentMode: '智能体模式',
-    soulLink: '灵魂链接',
-    soulLinkColdBoot: '冷启动',
-    soulLinkSignalAcquired: '信号接入',
-    soulLinkTrustHandshake: '信任握手',
-    soulLinkNeuralResonance: '神经共振',
-    soulLinkGhostProtocol: '幽灵协议',
-    soulLinkSoulLinked: '灵魂同调',
+    soulLink: '好感度',
+    soulLinkColdBoot: '陌生',
+    soulLinkSignalAcquired: '认识',
+    soulLinkTrustHandshake: '熟悉',
+    soulLinkNeuralResonance: '信任',
+    soulLinkGhostProtocol: '亲近',
+    soulLinkSoulLinked: '默契',
     selectWorkspace: '切换项目',
     workspaceSelected: '本地文件已就绪',
     apiSettingsTitle: 'DeepSeek 接入设置',
@@ -324,6 +328,8 @@ export function systemLogLabel(locale: Locale, entry: string): string {
   if (entry === 'NEURAL HANDSHAKE // 38%') return '神经握手 // 38%'
   if (entry.startsWith('PROTOCOL OVERWRITE // ')) return `覆写协议 // ${entry.slice(22)}`
   if (entry.startsWith('NEURAL HANDSHAKE // ')) return `神经握手 // ${entry.slice(20)}`
+  if (entry === 'AFFINITY INITIALIZED // 0/100') return '好感度已初始化 // 0/100'
+  if (entry.startsWith('AFFINITY // ')) return `好感度 // ${entry.slice(12)}`
   if (entry === 'HOLOGRAM PROJECTION // IMAGE MAPPED') return '全息投影 // 立绘已映射'
   if (entry.startsWith('SOUL_LINK // ')) {
     const stages = {
@@ -335,7 +341,7 @@ export function systemLogLabel(locale: Locale, entry: string): string {
       SOULLINKED: 'soulLinked',
     } as const
     const stage = stages[entry.slice(13) as keyof typeof stages]
-    return stage ? `灵魂链接 // ${soulLinkLabel(locale, stage)}` : entry
+    return stage ? `好感度 // ${soulLinkLabel(locale, stage)}` : entry
   }
   return entry
 }

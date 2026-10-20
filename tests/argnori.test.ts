@@ -23,26 +23,25 @@ function savedState(overrides: Partial<PersistedMemoryState> = {}): PersistedMem
 describe('Nori persona compatibility', () => {
   afterEach(() => usePersonaStore.setState(initialState, true))
 
-  test('keeps the three original roles and the default selection', () => {
-    assert.deepEqual(initialState.personas.slice(0, 3).map(({ id }) => id), ['nyx-07', 'seraphine', 'the-hollow'])
-    assert.equal(initialState.currentPersona.id, 'nyx-07')
+  test('keeps the three original roles after Nori and defaults to Nori', () => {
+    assert.deepEqual(initialState.personas.map(({ id }) => id), ['nori', 'nyx-07', 'seraphine', 'the-hollow'])
+    assert.equal(initialState.currentPersona.id, 'nori')
     assert.equal(initialState.personas.find(({ id }) => id === 'nori')?.avatarType, 'argnori')
     assert.equal(initialState.personas.find(({ id }) => id === 'nori')?.name, 'Nori')
   })
 
   test('adds Nori to an old save without replacing its selection, history, or custom roles', () => {
-    const custom = { ...initialState.personas[0], id: 'custom-pilot', name: 'My pilot', systemPrompt: 'My own personality' }
+    const custom = { ...initialState.personas[1], id: 'custom-pilot', name: 'My pilot', systemPrompt: 'My own personality' }
     const saved = savedState({ personas: [...savedState().personas, custom], currentPersonaId: custom.id })
     usePersonaStore.getState().replacePersistedState(saved)
     const restored = usePersonaStore.getState()
-    assert.deepEqual(restored.personas.slice(0, -1), saved.personas)
+    assert.deepEqual(restored.personas.slice(1), saved.personas)
     assert.deepEqual(restored.currentPersona, custom)
     assert.deepEqual(restored.messages, saved.messages)
     assert.deepEqual(restored.systemLogs, saved.systemLogs)
-    assert.equal(restored.syncRate, 64)
-    assert.equal(restored.soulLink, 31)
-    assert.equal(restored.personas.at(-1)?.avatarType, 'argnori')
-    assert.equal(restored.personas.at(-1)?.id, 'nori')
+    assert.ok(Object.values(restored.affinities).every((value) => value === 0))
+    assert.equal(restored.personas[0].avatarType, 'argnori')
+    assert.equal(restored.personas[0].id, 'nori')
     assert.equal(saved.personas.some(({ id }) => id === 'nori'), false)
 
     restored.replacePersistedState({ ...saved, personas: restored.personas })
@@ -58,29 +57,29 @@ describe('Nori persona compatibility', () => {
     assert.equal(restored.currentPersona.id, 'nori')
     assert.equal(restored.currentPersona.avatarType, 'argnori')
     assert.deepEqual(restored.messages, saved.messages)
-    assert.equal(restored.soulLink, 12)
+    assert.equal(restored.affinities.nori, 0)
   })
 
   test('migrates the old built-in id, display name, prompt, and selection to Nori', () => {
     const legacy = {
-      ...initialState.personas.at(-1)!,
+      ...initialState.personas[0],
       id: 'argnori',
       name: 'ARGNori',
       subtitle: 'LIVE2D COMPANION // ARG SIGNAL',
-      systemPrompt: initialState.personas.at(-1)!.systemPrompt.replace('你是 Nori，', '你是 ARGNori，'),
+      systemPrompt: initialState.personas[0].systemPrompt.replace('你是 Nori，', '你是 ARGNori，'),
     }
     usePersonaStore.getState().replacePersistedState(savedState({ personas: [legacy], currentPersonaId: 'argnori' }))
     const restored = usePersonaStore.getState()
     assert.equal(restored.currentPersona.id, 'nori')
     assert.equal(restored.currentPersona.name, 'Nori')
     assert.equal(restored.currentPersona.subtitle, 'LIVE2D COMPANION // NORI SIGNAL')
-    assert.equal(restored.currentPersona.systemPrompt, initialState.personas.at(-1)!.systemPrompt)
+    assert.equal(restored.currentPersona.systemPrompt, initialState.personas[0].systemPrompt)
     assert.ok(restored.buildSystemPrompt().includes('[[expression:EXACT_NAME]]'))
   })
 
   test('merges legacy and current ids once while favoring the current custom persona', () => {
-    const legacy = { ...initialState.personas.at(-1)!, id: 'argnori', name: 'ARGNori', avatarUrl: 'saved-portrait.png' }
-    const current = { ...initialState.personas.at(-1)!, name: 'My Nori', systemPrompt: 'Keep my custom prompt', theme: 'fantasy' as const }
+    const legacy = { ...initialState.personas[0], id: 'argnori', name: 'ARGNori', avatarUrl: 'saved-portrait.png' }
+    const current = { ...initialState.personas[0], name: 'My Nori', systemPrompt: 'Keep my custom prompt', theme: 'fantasy' as const }
     const others = savedState().personas
     const saved = savedState({ personas: [legacy, ...others, current], currentPersonaId: 'argnori' })
     usePersonaStore.getState().replacePersistedState(saved)

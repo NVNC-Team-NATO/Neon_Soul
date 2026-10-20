@@ -35,7 +35,7 @@ const agentTools = [
         type: 'function',
         function: {
             name: 'get_neural_status',
-            description: 'Read the active persona name, theme, synchronization rate, and local AI connection state.',
+            description: 'Read the active persona name, theme, affinity score, and local AI connection state.',
             parameters: { type: 'object', properties: {}, additionalProperties: false },
         },
     },
@@ -325,7 +325,8 @@ app.post('/api/chat', async (request, response, next) => {
         ? '\n\nWORKSPACE STATUS: ACTIVE. Local files are directly available through workspace tools. Call list_workspace_files with "." to see the virtual roots CURRENT_PROJECT, Desktop, Documents, and Downloads; then use paths such as "Desktop/example.txt". Inspect them instead of asking for uploads or claiming that access is unavailable.'
         : '\n\nWORKSPACE STATUS: INACTIVE. Explain that the desktop app must be used to access the local project folder.';
     const latestOperatorMessage = [...messages].reverse().find((message) => message.role === 'user');
-    const shouldInspectWorkspace = workspaceActive && messages.length === 1 &&
+    const initialRound = typeof body.initialRound === 'boolean' ? body.initialRound : messages.length === 1;
+    const shouldInspectWorkspace = workspaceActive && initialRound && messages.at(-1)?.role === 'user' &&
         latestOperatorMessage?.role === 'user' &&
         typeof latestOperatorMessage.content === 'string' &&
         /(?:文件|代码|项目|目录|工作区|桌面|文档|下载|file|code|project|folder|workspace|desktop|documents|downloads)/i.test(latestOperatorMessage.content);

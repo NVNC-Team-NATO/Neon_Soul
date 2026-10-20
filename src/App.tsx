@@ -33,8 +33,7 @@ function App() {
   })
   const personas = usePersonaStore((state) => state.personas)
   const currentPersona = usePersonaStore((state) => state.currentPersona)
-  const syncRate = usePersonaStore((state) => state.syncRate)
-  const soulLink = usePersonaStore((state) => state.soulLink)
+  const affinity = usePersonaStore((state) => state.affinities[state.currentPersona.id] ?? 0)
   const themeConfig = usePersonaStore((state) => state.themeConfig)
   const systemLogs = usePersonaStore((state) => state.systemLogs)
   const syncPersona = usePersonaStore((state) => state.syncPersona)
@@ -46,10 +45,10 @@ function App() {
     return {
       personas: state.personas,
       currentPersonaId: state.currentPersona.id,
-      syncRate: state.syncRate,
       messages: state.messages,
       systemLogs: state.systemLogs,
-      soulLink: state.soulLink,
+      affinities: state.affinities,
+      affinityVersion: 1,
     }
   }
 
@@ -219,7 +218,6 @@ function App() {
                       {currentPersona.avatarType === 'argnori' ? <ARGNoriAvatar key={currentPersona.id} locale={locale} /> : <HoloAvatar
                         avatarUrl={currentPersona.avatarUrl}
                         name={currentPersona.name}
-                        syncRate={syncRate}
                         theme={currentPersona.theme}
                       />}
                     </Suspense>
@@ -229,21 +227,24 @@ function App() {
                     <div className="construct-id">{t('memoryId')} / {currentPersona.id.toUpperCase()}</div>
                     <h2>{currentPersona.name}<span className="title-dot">.</span></h2>
                     <p className="construct-subtitle">{personaSubtitle(locale, currentPersona.id, currentPersona.theme, currentPersona.subtitle)}</p>
-                    <div className="sync-readout">
-                      <div><span>{t('neuralSync')}</span><strong>{syncRate}<small>%</small></strong></div>
-                      <div className="sync-track"><span style={{ width: `${syncRate}%` }} /></div>
-                      <div className="sync-foot"><span><Activity size={13} /> {syncRate < 55 ? t('signalFragmented') : t('coherenceNominal')}</span><span>{t('threshold')}</span></div>
-                    </div>
-                    <div className="soul-link-readout">
-                      <div className="soul-link-heading">
-                        <span>{t('soulLink')}</span>
-                        <strong>{soulLinkLabel(locale, getSoulLinkProfile(soulLink).stage)}</strong>
-                        <b>{soulLink}<small>%</small></b>
-                      </div>
-                      <div className="soul-link-nodes" aria-label={`${t('soulLink')} ${soulLink}%`}>
+                    <div className="sync-readout affinity-readout">
+                      <div><span>{t('affinity')}</span><strong>{affinity}<small> / 100</small></strong></div>
+                      <div
+                        className="soul-link-nodes"
+                        role="meter"
+                        aria-label={t('affinity')}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={affinity}
+                        aria-valuetext={`${affinity} / 100 · ${soulLinkLabel(locale, getSoulLinkProfile(affinity).stage)}`}
+                      >
                         {Array.from({ length: 6 }, (_, index) => (
-                          <span className={index < Math.max(1, Math.ceil(soulLink / 100 * 6)) ? 'active' : ''} key={index} />
+                          <span aria-hidden="true" className={index < Math.ceil(affinity / 100 * 6) ? 'active' : ''} key={index} />
                         ))}
+                      </div>
+                      <div className="sync-foot">
+                        <span><Activity size={13} /> {soulLinkLabel(locale, getSoulLinkProfile(affinity).stage)}</span>
+                        <span>{t('affinityHint')}</span>
                       </div>
                     </div>
                     <div className="construct-stats">

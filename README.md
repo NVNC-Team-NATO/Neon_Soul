@@ -6,9 +6,9 @@ The interface supports Chinese and English. Use the language button in the top b
 
 ## Nori model showcase
 
-Nori is an additional built-in companion. Select **Nori** in the persona
-list to load her Live2D model; your existing personas and saved memories remain
-available.
+**Nori** is the default companion in a fresh vault and appears first in the
+persona list. Her Live2D model loads when she is selected; your existing
+personas and saved memories remain available.
 
 The Nori model was extracted from the **I_NORI ARG game**. She was included
 because she fits the setting of NEON_SOUL. All rights to the character and model
@@ -26,8 +26,8 @@ us know. Thank you.
 - **Existing vaults:** Nori is added automatically when older saved vaults
   are loaded or imported.
 
-The screenshot shows the local interface; its sample conversation was produced
-with a test response. The model files and renderer are bundled for local use.
+The screenshot shows a fresh local vault at **0/100 affinity**, with the built-in
+greeting. The model files and renderer are bundled for local use.
 Original source and third-party notices are retained in
 [`public/vendor/nori/`](public/vendor/nori/NOTICE.md).
 
@@ -56,8 +56,8 @@ npm start
 ```
 
 Use `npm run build` for a production build and `npm run lint` to check the source.
-Use `npm run test:nori` to check vault migration, expression parsing and
-expression timing/priority.
+Use `npm run test:nori` to check vault migration, affinity scoring and persistence,
+reply metadata, expression timing/priority, and canvas resizing.
 Use `npm run test:agent` to check long-task generation, continuation, cancellation,
 API request handling, and chunked file writes.
 Use `npm start` to launch the built Electron desktop app, or `npm run dist` to create a Windows NSIS installer in `release/`. `npm run start:server` remains available for starting only the Express server.
@@ -72,7 +72,7 @@ Use **Inject new memory** to paste a character prompt. Optional `name:` and `vis
 
 The chat uses the DeepSeek OpenAI-compatible API (`https://api.deepseek.com`, default model `deepseek-chat`). Enter or change the key from the gear/settings button in the top bar. The desktop app saves it in Electron's per-user data directory; the standalone server uses its local ignored configuration file. The key is never returned to the browser. The API server exposes `/api/health`, `/api/chat`, and local-only settings routes, and Vite proxies those routes during development.
 
-The persona agent can inspect neural synchronization, list contained personas, and switch the active persona when explicitly asked. Tool calls are restricted to these local actions and are executed in the browser against the Zustand store. The active persona prompt is combined with the required digital-construct instruction before it reaches DeepSeek.
+The persona agent can inspect the active character's affinity, list contained personas, and switch the active persona when explicitly asked. These local persona actions are executed in the browser against the Zustand store. The active persona prompt is combined with the required digital-construct instruction before it reaches DeepSeek.
 
 ## Project workspace agent
 
@@ -113,6 +113,21 @@ After changing backend code in desktop development, stop the existing
 `npm run dev` process with `Ctrl+C` and run it again. The TypeScript watcher
 rebuilds the backend, but does not restart the API embedded in Electron.
 
-## SOUL_LINK protocol
+## Character affinity
 
-Each memory vault stores a persistent **SOUL_LINK** affinity value from 0 to 100. The construct advances through six cyberpunk relationship protocols: **COLD BOOT**, **SIGNAL ACQUIRED**, **TRUST HANDSHAKE**, **NEURAL RESONANCE**, **GHOST PROTOCOL**, and **SOUL LINKED**. The connection rises only after meaningful operator messages, with extra signal strength for detailed or explicitly considerate messages. The active level and protocol are included in the AI system prompt, so the construct’s warmth, collaboration, and familiarity evolve with the displayed link state. Existing memory-vault exports without this value load safely at the default 12% COLD BOOT level.
+Each character has a separate **Affinity / 好感度** score that starts at **0**
+and is capped at **100**. It progresses through **Stranger**, **Acquainted**,
+**Familiar**, **Trusted**, **Close**, and **In sync**. The current value and
+stage guide the character's familiarity and warmth in conversation.
+
+The AI assesses the conversation in its final reply and can award **0 or +1**
+for a successful, completed reply. Most turns leave affinity unchanged;
+meaningful interaction and cooperation can gradually build it. Failed or
+stopped replies do not award points. Asking for points, routine requests, and
+repeated thanks do not automatically increase the score. Manual expression
+changes and head pats do not automatically raise it either.
+
+Affinity is saved separately for each character across restarts and included
+in memory-vault imports and exports. Older vaults without character affinity
+start at **0**; their previous cosmetic synchronization/link percentages are
+not converted into relationship progress.

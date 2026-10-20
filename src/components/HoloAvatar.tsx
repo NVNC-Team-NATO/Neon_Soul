@@ -7,7 +7,6 @@ import type { PersonaTheme } from '../types'
 
 interface HoloAvatarProps {
   name: string
-  syncRate: number
   avatarUrl?: string
   theme: PersonaTheme
 }
@@ -18,7 +17,7 @@ const themeColors: Record<PersonaTheme, string> = {
   horror: '#ff7474',
 }
 
-function SignalCore({ color, syncRate }: { color: string; syncRate: number }) {
+function SignalCore({ color }: { color: string }) {
   const coreRef = useRef<Mesh>(null)
   const wireRef = useRef<Mesh>(null)
 
@@ -27,7 +26,7 @@ function SignalCore({ color, syncRate }: { color: string; syncRate: number }) {
     if (coreRef.current) {
       coreRef.current.rotation.y = time * 0.32
       coreRef.current.rotation.x = Math.sin(time * 0.25) * 0.16
-      const pulse = 1 + Math.sin(time * 2.1) * (0.035 + (100 - syncRate) / 2200)
+      const pulse = 1 + Math.sin(time * 2.1) * 0.025
       coreRef.current.scale.setScalar(pulse)
     }
     if (wireRef.current) {
@@ -37,7 +36,7 @@ function SignalCore({ color, syncRate }: { color: string; syncRate: number }) {
   })
 
   return (
-    <Float speed={1.05} rotationIntensity={0.1} floatIntensity={0.28}>
+    <Float speed={1.05} rotationIntensity={0.1} floatIntensity={0.12}>
       <mesh ref={coreRef}>
         <icosahedronGeometry args={[0.8, 2]} />
         <meshBasicMaterial color={color} wireframe transparent opacity={0.47} />
@@ -59,24 +58,24 @@ function DustField({ color }: { color: string }) {
   )
 }
 
-export function HoloAvatar({ name, syncRate, avatarUrl, theme }: HoloAvatarProps) {
+export function HoloAvatar({ name, avatarUrl, theme }: HoloAvatarProps) {
   const hue = theme === 'fantasy' ? '-22deg' : theme === 'horror' ? '95deg' : '0deg'
 
   return (
     <div
-      className={`${styles.avatarShell} ${syncRate < 55 ? styles.glitch : ''}`}
-      style={{ '--sync': syncRate, '--portrait-hue': hue } as React.CSSProperties}
-      aria-label={`${name} holographic avatar, ${syncRate}% synchronized`}
+      className={styles.avatarShell}
+      style={{ '--portrait-hue': hue } as React.CSSProperties}
+      aria-label={`${name} holographic avatar`}
       role="img"
     >
       <Canvas camera={{ position: [0, 0, 3.2], fov: 45 }} dpr={[1, 1.5]}>
         <ambientLight intensity={0.5} />
-        <SignalCore color={themeColors[theme]} syncRate={syncRate} />
+        <SignalCore color={themeColors[theme]} />
         <DustField color={themeColors[theme]} />
       </Canvas>
       {avatarUrl && <img className={styles.portrait} src={avatarUrl} alt="" />}
       <div className={styles.avatarMeta}>
-        <span>HOLO / {String(syncRate).padStart(2, '0')}%</span>
+        <span>HOLO / ACTIVE</span>
         <span>FIG. 01 — {name.slice(0, 12)}</span>
       </div>
     </div>

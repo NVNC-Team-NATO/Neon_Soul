@@ -166,3 +166,43 @@ test('ordinary chat remains a single request', async () => {
   }), 'Done.')
   assert.deepEqual(seen, [[{ role: 'user', content: 'Hello.' }]])
 })
+
+test('prepends the existing conversation once and preserves its snapshot through continuations and tools', async () => {
+  const history: AgentTurn[] = [
+    { role: 'user', content: 'I am learning to draw; remember my progress.' },
+    { role: 'assistant', content: 'We can reflect on what improved next time.' },
+  ]
+  const expectedHistory = history.slice()
+  const prompt = 'I practiced again today. Help me review it.'
+  const seen: AgentTurn[][] = []
+  const firstPart = '[[affinity:+1]]Your practice shows '
+  const lastPart = 'real progress.'
+  const result = await runAgentTask({
+    prompt,
+    history,
+    signal: new AbortController().signal,
+    request: async (turns) => {
+      seen.push(turns)
+      assert.deepEqual(turns.slice(0, expectedHistory.length), expectedHistory)
+      assert.deepEqual(turns[expectedHistory.length], { role: 'user', content: prompt })
+      assert.equal(turns.filter((turn) => turn.role === 'user' && turn.content === prompt).length, 1)
+      if (seen.length === 1) {
+        // Mutating a caller's list after starting the task must not alter this turn's context.
+        history.push({ role: 'user', content: 'A later unrelated conversation.' })
+        return { content: firstPart, toolCalls: [], finishReason: 'length' }
+      }
+      assert.equal(turns.some((turn) => turn.content === 'A later unrelated conversation.'), false)
+      assert.ok(turns.some((turn) => turn.role === 'assistant' && turn.content === firstPart))
+      if (seen.length === 2) return { content: '', toolCalls: [call('0')], finishReason: 'tool_calls' }
+      assert.equal(turns.at(-1)?.role, 'tool')
+      return { content: lastPart, toolCalls: [], finishReason: 'stop' }
+    },
+    runTool: async () => '{"written":true}',
+    onWorking: () => {},
+    onContent: () => {},
+  })
+  assert.equal(result, firstPart + lastPart)
+  assert.equal(seen.length, 3)
+  assert.deepEqual(seen[0], [...expectedHistory, { role: 'user', content: prompt }])
+  assert.deepEqual(history.slice(0, expectedHistory.length), expectedHistory)
+})

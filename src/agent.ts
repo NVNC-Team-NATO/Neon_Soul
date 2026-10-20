@@ -17,6 +17,7 @@ export interface AgentReply {
 
 interface AgentTaskOptions {
   prompt: string
+  history?: AgentTurn[]
   signal: AbortSignal
   request: (turns: AgentTurn[]) => Promise<AgentReply>
   runTool: (call: AgentToolCall) => Promise<string>
@@ -25,12 +26,14 @@ interface AgentTaskOptions {
 }
 
 export async function runAgentTask(options: AgentTaskOptions): Promise<string> {
+  const history = options.history?.slice() ?? []
   const exchanges: AgentTurn[][] = []
   const output: string[] = []
   let interruptedAttempts = 0
   while (true) {
     options.signal.throwIfAborted()
     const reply = await options.request([
+      ...history,
       { role: 'user', content: options.prompt },
       ...exchanges.flat(),
     ])

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import type { RunningServer } from '../server/index.ts'
-import { runAgentTask, type AgentReply, type AgentToolCall } from '../src/agent.ts'
+import { runAgentTask, type AgentReply, type AgentToolCall, type AgentTurn } from '../src/agent.ts'
 
 const originalFetch = globalThis.fetch
 const originalKey = process.env.DEEPSEEK_API_KEY
@@ -74,6 +74,63 @@ test('forces workspace inspection only initially, not on every tool round', asyn
       { role: 'tool', tool_call_id: 'scan', content: '{"files":[]}' },
     ],
   })).status, 200)
+  assert.equal(requests.at(-1)?.tool_choice, 'auto')
+})
+
+test('forces the first workspace scan with prior chat history and leaves tool and continuation rounds automatic', async () => {
+  const history: AgentTurn[] = [
+    { role: 'user', content: 'I am learning TypeScript.' },
+    { role: 'assistant', content: 'We can practice together.' },
+  ]
+  let round = 0
+  const inspected: string[] = []
+  try {
+    const result = await runAgentTask({
+      prompt: 'Generate project code.',
+      history,
+      signal: new AbortController().signal,
+      request: async (turns) => {
+        const currentRound = round++
+        assert.deepEqual(turns.slice(0, history.length), history)
+        finishReason = currentRound === 1 ? 'length' : currentRound < 3 ? 'tool_calls' : 'stop'
+        content = currentRound === 1 ? 'Project progress: ' : currentRound === 3 ? 'done.' : ''
+        toolCalls = currentRound === 0 || currentRound === 2 ? [{
+          id: `history-scan-${currentRound}`,
+          type: 'function',
+          function: { name: 'list_workspace_files', arguments: '{"path":"."}' },
+        }] : []
+        const response = await chat({
+          messages: turns,
+          workspaceActive: true,
+          initialRound: currentRound === 0,
+        })
+        assert.equal(response.status, 200, await response.clone().text())
+        assert.deepEqual(requests.at(-1)?.tool_choice, currentRound === 0
+          ? { type: 'function', function: { name: 'list_workspace_files' } }
+          : 'auto')
+        return await response.json() as AgentReply
+      },
+      runTool: async (call) => { inspected.push(call.id); return '{"files":[]}' },
+      onWorking: () => {},
+      onContent: () => {},
+    })
+    assert.equal(result, 'Project progress: done.')
+    assert.equal(round, 4)
+    assert.deepEqual(inspected, ['history-scan-0', 'history-scan-2'])
+  } finally {
+    toolCalls = []
+  }
+})
+
+test('explicit follow-up round overrides the legacy single-message workspace heuristic', async () => {
+  finishReason = 'stop'
+  content = 'Done.'
+  const response = await chat({
+    workspaceActive: true,
+    initialRound: false,
+    messages: [{ role: 'user', content: 'Continue writing the project code.' }],
+  })
+  assert.equal(response.status, 200)
   assert.equal(requests.at(-1)?.tool_choice, 'auto')
 })
 

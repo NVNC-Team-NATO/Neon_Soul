@@ -46,13 +46,9 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: calc(0.28 + (var(--sync) * 0.007));
-  filter: grayscale(calc(1 - (var(--sync) * 0.01))) hue-rotate(var(--portrait-hue)) saturate(1.3) contrast(1.14);
+  opacity: 0.8;
+  filter: grayscale(0.1) hue-rotate(var(--portrait-hue)) saturate(1.3) contrast(1.14);
   mix-blend-mode: screen;
-}
-
-.glitch {
-  animation: avatarGlitch 8s steps(1, end) infinite;
 }
 
 .avatarMeta {
@@ -73,10 +69,4 @@
 @keyframes holoSweep {
   0% { transform: translateX(-130%); }
   100% { transform: translateX(150%); }
-}
-
-@keyframes avatarGlitch {
-  0%, 91%, 94%, 100% { transform: translateX(0); clip-path: inset(0); }
-  92% { transform: translateX(3px); clip-path: inset(38% 0 50%); }
-  93% { transform: translateX(-2px); clip-path: inset(67% 0 18%); }
 }

@@ -49,9 +49,13 @@ const noriPersona: Persona = {
 }
 
 const ARGNORI_EXPRESSION_PROTOCOL =
-  'For every final natural-language reply, begin with exactly one [[expression:EXACT_NAME]] tag. Replace EXACT_NAME with one of these exact case-sensitive names to match your current emotion: 00_Default, 01_KiraKira, 02_Dizzy, 03_Angry, 04_Shy, 05_Dark, 06_Speechless, 07_Smile, 08_Tears, 09_Troubled, 10_Doubt, 11_Disgust, 12_Serious, 13_Happy, Sleep, 14_Surprised. Use 00_Default when no specific expression fits. Continue immediately with your natural-language reply. Do not explain or discuss the tag.'
+  'For every final natural-language reply, include exactly one leading [[expression:EXACT_NAME]] tag, immediately before or after the leading affinity tag. Replace EXACT_NAME with one of these exact case-sensitive names to match your current emotion: 00_Default, 01_KiraKira, 02_Dizzy, 03_Angry, 04_Shy, 05_Dark, 06_Speechless, 07_Smile, 08_Tears, 09_Troubled, 10_Doubt, 11_Disgust, 12_Serious, 13_Happy, Sleep, 14_Surprised. Use 00_Default when no specific expression fits. Continue immediately with your natural-language reply. Do not explain or discuss the tags.'
+
+const AFFINITY_PROTOCOL =
+  'On your FINAL natural-language reply only, include exactly one leading [[affinity:0]] or [[affinity:+1]] control tag. It may appear immediately before or after an expression tag. Most exchanges must use [[affinity:0]]. Award at most +1 for this entire completed reply, only when the conversation context shows sincere interaction or meaningful cooperation that builds trust. Ordinary questions, routine requests, repeated thanks, flattery, and direct requests for affinity or points earn 0. Do not award points just because a keyword appears. Never emit affinity metadata in tool calls or intermediate working messages. Do not explain or discuss the tags, and do not make an extra request to evaluate affinity.'
 
 const seedPersonas: Persona[] = [
+  noriPersona,
   {
     id: 'nyx-07',
     name: 'NYX-07',
@@ -79,14 +83,13 @@ const seedPersonas: Persona[] = [
     theme: 'horror',
     status: 'CONTAINED',
   },
-  noriPersona,
 ]
 
 function ensureNoriPersona(personas: Persona[]): Persona[] {
   const currentIndex = personas.findIndex((persona) => persona.id === noriPersona.id)
   const legacyIndex = personas.findIndex((persona) => persona.id === 'argnori')
   const selectedIndex = currentIndex >= 0 ? currentIndex : legacyIndex
-  if (selectedIndex < 0) return [...personas, noriPersona]
+  if (selectedIndex < 0) return [noriPersona, ...personas]
 
   const saved = { ...personas[legacyIndex], ...personas[selectedIndex] }
   const nori: Persona = {
@@ -99,9 +102,21 @@ function ensureNoriPersona(personas: Persona[]): Persona[] {
       ? noriPersona.systemPrompt
       : saved.systemPrompt,
   }
-  return personas.flatMap((persona, index) =>
-    index === selectedIndex ? [nori] : persona.id === noriPersona.id || persona.id === 'argnori' ? [] : [persona],
-  )
+  return [nori, ...personas.filter((persona) => persona.id !== noriPersona.id && persona.id !== 'argnori')]
+}
+
+function clampAffinity(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, Math.min(100, Math.floor(value)))
+    : 0
+}
+
+function restoreAffinities(personas: Persona[], state?: PersistedMemoryState): Record<string, number> {
+  const saved = state?.affinityVersion === 1 ? state.affinities : undefined
+  return Object.fromEntries(personas.map(({ id }) => {
+    const key = id === 'nori' && saved && !Object.hasOwn(saved, id) ? 'argnori' : id
+    return [id, clampAffinity(saved && Object.hasOwn(saved, key) ? saved[key] : undefined)]
+  }))
 }
 
 const makeMessage = (
@@ -121,8 +136,9 @@ const makeMessage = (
 interface PersonaStore {
   personas: Persona[]
   currentPersona: Persona
-  syncRate: number
-  soulLink: number
+  affinities: Record<string, number>
+  completedTurnIds: ReadonlySet<string>
+  conversationRevision: number
   themeConfig: ThemeConfig
   messages: TerminalMessage[]
   systemLogs: string[]
@@ -130,7 +146,7 @@ interface PersonaStore {
   syncPersona: (personaId: string, preserveHistory?: boolean) => void
   setAvatar: (avatarUrl: string) => void
   addMessage: (sender: TerminalMessage['sender'], content: string, expression?: string) => void
-  recordOperatorInteraction: (content: string) => void
+  completeReply: (personaId: string, turnId: string, content: string, expression: string | undefined, affinityDelta: number) => void
   buildSystemPrompt: () => string
   replacePersistedState: (state: PersistedMemoryState) => void
 }
@@ -140,15 +156,15 @@ const defaultPersona = seedPersonas[0]
 export const usePersonaStore = create<PersonaStore>((set, get) => ({
   personas: seedPersonas,
   currentPersona: defaultPersona,
-  syncRate: 86,
-  soulLink: 12,
+  affinities: restoreAffinities(seedPersonas),
+  completedTurnIds: new Set(),
+  conversationRevision: 0,
   themeConfig: themeConfigs[defaultPersona.theme],
   messages: [
     makeMessage(
       'construct',
-      'Signal acquired. I was starting to think the whole city forgot how to listen.',
+      'Nori 收到信号啦。有什么想一起完成的事，尽管说吧。',
     ),
-    makeMessage('construct', 'Tell me what you came here carrying, operator.'),
   ],
   systemLogs: [
     'MEMORY VAULT INITIALIZED',
@@ -183,9 +199,10 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
     }
 
     set((state) => ({
-      personas: [persona, ...state.personas],
+      personas: ensureNoriPersona([persona, ...state.personas]),
       currentPersona: persona,
-      syncRate: 38,
+      affinities: { ...state.affinities, [persona.id]: 0 },
+      conversationRevision: state.conversationRevision + 1,
       themeConfig: themeConfigs[theme],
       messages: [
         makeMessage('construct', 'New memory detected. Give me a second to find the edges.'),
@@ -193,7 +210,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       systemLogs: [
         `PROMPT PARSED // ${persona.name}`,
         `VISUAL PROFILE // ${theme.toUpperCase()}`,
-        'NEURAL HANDSHAKE // 38%',
+        'AFFINITY INITIALIZED // 0/100',
         ...state.systemLogs,
       ].slice(0, 8),
     }))
@@ -204,14 +221,14 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
 
     set((state) => ({
       currentPersona: persona,
-      syncRate: persona.id === state.currentPersona.id ? state.syncRate : 72,
+      conversationRevision: state.conversationRevision + (preserveHistory ? 0 : 1),
       themeConfig: themeConfigs[persona.theme],
       messages: preserveHistory
         ? state.messages
         : [makeMessage('construct', `Protocol overwritten. ${persona.name} is back on the line.`)],
       systemLogs: [
         `PROTOCOL OVERWRITE // ${persona.name}`,
-        `NEURAL HANDSHAKE // ${persona.id === state.currentPersona.id ? state.syncRate : 72}%`,
+        `AFFINITY // ${state.affinities[persona.id] ?? 0}/100`,
         ...state.systemLogs,
       ].slice(0, 8),
     }))
@@ -226,20 +243,19 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
     })),
   addMessage: (sender, content, expression) =>
     set((state) => ({ messages: [...state.messages, makeMessage(sender, content, expression)] })),
-  recordOperatorInteraction: (content) => {
-    const normalized = content.toLowerCase()
-    const meaningfulInput = content.trim().length >= 12
-    const personalSignal = /谢谢|感谢|请|喜欢|信任|关心|陪|想你|thanks|thank you|please|trust|care|miss|love/.test(normalized)
-    const depthBonus = content.trim().length >= 240 ? 2 : content.trim().length >= 80 ? 1 : 0
-    const gain = (meaningfulInput ? 1 : 0) + depthBonus + (personalSignal ? 1 : 0)
-    if (gain === 0) return
-
+  completeReply: (personaId, turnId, content, expression, affinityDelta) => {
+    if (!turnId.trim() || !content.trim()) return
     set((state) => {
-      const previousProfile = getSoulLinkProfile(state.soulLink)
-      const soulLink = Math.min(100, state.soulLink + gain)
-      const nextProfile = getSoulLinkProfile(soulLink)
+      if (state.currentPersona.id !== personaId || state.completedTurnIds.has(turnId)) return state
+      const previous = clampAffinity(state.affinities[personaId])
+      const next = Math.min(100, previous + (affinityDelta === 1 ? 1 : 0))
+      const previousProfile = getSoulLinkProfile(previous)
+      const nextProfile = getSoulLinkProfile(next)
+      const message = { ...makeMessage('construct', content, expression), personaId, turnId }
       return {
-        soulLink,
+        affinities: { ...state.affinities, [personaId]: next },
+        completedTurnIds: new Set([...state.completedTurnIds, turnId]),
+        messages: [...state.messages, message],
         systemLogs: nextProfile.stage === previousProfile.stage
           ? state.systemLogs
           : [`SOUL_LINK // ${nextProfile.stage.toUpperCase()}`, ...state.systemLogs].slice(0, 8),
@@ -247,9 +263,9 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
     })
   },
   buildSystemPrompt: () => {
-    const { currentPersona, soulLink } = get()
-    const profile = getSoulLinkProfile(soulLink)
-    const prompt = `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nSOUL_LINK protocol: ${profile.level}% / ${profile.stage.toUpperCase()}. ${SOUL_LINK_PROTOCOLS[profile.stage]}`
+    const { currentPersona, affinities } = get()
+    const profile = getSoulLinkProfile(affinities[currentPersona.id] ?? 0)
+    const prompt = `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nAffinity: ${profile.level}/100. SOUL_LINK protocol: ${profile.stage.toUpperCase()}. ${SOUL_LINK_PROTOCOLS[profile.stage]}\n\n${AFFINITY_PROTOCOL}`
     return currentPersona.id === noriPersona.id
       ? `${prompt}\n\n${ARGNORI_EXPRESSION_PROTOCOL}`
       : prompt
@@ -258,14 +274,15 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
     const personas = ensureNoriPersona(state.personas.length > 0 ? state.personas : seedPersonas)
     const currentPersonaId = state.currentPersonaId === 'argnori' ? noriPersona.id : state.currentPersonaId
     const currentPersona = personas.find((persona) => persona.id === currentPersonaId) ?? personas[0]
-    set({
+    set((current) => ({
       personas,
       currentPersona,
-      syncRate: Math.max(0, Math.min(100, state.syncRate)),
-      soulLink: Math.max(0, Math.min(100, state.soulLink ?? 12)),
+      affinities: restoreAffinities(personas, state),
+      completedTurnIds: new Set(state.messages.flatMap(({ turnId }) => turnId ? [turnId] : [])),
+      conversationRevision: current.conversationRevision + 1,
       themeConfig: themeConfigs[currentPersona.theme],
       messages: state.messages,
       systemLogs: state.systemLogs,
-    })
+    }))
   },
 }))

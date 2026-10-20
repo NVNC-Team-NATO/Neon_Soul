@@ -13,7 +13,7 @@ export interface SoulLinkProfile {
 }
 
 export function getSoulLinkProfile(value: number): SoulLinkProfile {
-  const level = Math.max(0, Math.min(100, Math.round(value)))
+  const level = Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 0
   if (level < 16) return { stage: 'coldBoot', level }
   if (level < 33) return { stage: 'signalAcquired', level }
   if (level < 50) return { stage: 'trustHandshake', level }
@@ -47,4 +47,7 @@ export interface TerminalMessage {
   content: string
   time: string
   expression?: string
+  /** Present only on a successfully completed AI reply. */
+  turnId?: string
+  personaId?: string
 }

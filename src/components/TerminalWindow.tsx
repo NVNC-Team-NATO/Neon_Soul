@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ShieldCheck, Square, Wrench } from 'lucide-react'
 import { runAgentTask, type AgentToolCall, type AgentTurn, type AgentReply } from '../agent'
+import { parseCompanionReply } from '../conversation-metadata'
 import { desktop } from '../desktop'
-import { parseExpressionReply } from '../live2d/expressions'
 import { usePersonaStore } from '../store/usePersonaStore'
 import { translate, type Locale } from '../i18n'
 import type { Persona, TerminalMessage } from '../types'
@@ -14,6 +14,8 @@ interface TerminalWindowProps {
 interface ActiveRequest {
   aborter: AbortController
   personaId: string
+  turnId: string
+  conversationRevision: number
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -25,6 +27,7 @@ async function requestAgent(
   turns: AgentTurn[],
   locale: Locale,
   signal: AbortSignal,
+  initialRound: boolean,
 ): Promise<AgentReply> {
   const workspace = await desktop.getWorkspace()
   signal.throwIfAborted()
@@ -38,6 +41,7 @@ async function requestAgent(
       messages: turns,
       locale,
       workspaceActive: workspace.selected,
+      initialRound,
       operatorInput: latestOperatorTurn?.role === 'user' ? latestOperatorTurn.content : undefined,
     }),
   })
@@ -99,12 +103,12 @@ async function runLocalTool(
   }
 
   if (call.function.name === 'get_neural_status') {
-    const { currentPersona, syncRate, themeConfig } = agentStore
+    const { currentPersona, affinities, themeConfig } = agentStore
     return JSON.stringify({
       activePersona: currentPersona.name,
       theme: currentPersona.theme,
       visualProfile: themeConfig.label,
-      syncRate,
+      affinity: affinities[currentPersona.id] ?? 0,
       aiProvider: 'DeepSeek',
     })
   }
@@ -225,13 +229,15 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
   const messages = usePersonaStore((state) => state.messages)
   const currentPersona = usePersonaStore((state) => state.currentPersona)
   const addMessage = usePersonaStore((state) => state.addMessage)
-  const recordOperatorInteraction = usePersonaStore((state) => state.recordOperatorInteraction)
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
 
   useEffect(() => {
     const unsubscribe = usePersonaStore.subscribe((state) => {
       const request = activeRequestRef.current
-      if (!request || state.currentPersona.id === request.personaId) return
+      if (!request || (
+        state.currentPersona.id === request.personaId &&
+        state.conversationRevision === request.conversationRevision
+      )) return
       request.aborter.abort()
       activeRequestRef.current = null
       sendingRef.current = false
@@ -299,15 +305,18 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
     const request: ActiveRequest = {
       aborter: new AbortController(),
       personaId: usePersonaStore.getState().currentPersona.id,
+      turnId: crypto.randomUUID(),
+      conversationRevision: usePersonaStore.getState().conversationRevision,
     }
     activeRequestRef.current = request
     const assertActive = () => {
       if (
         activeRequestRef.current !== request ||
         request.aborter.signal.aborted ||
-        usePersonaStore.getState().currentPersona.id !== request.personaId
+        usePersonaStore.getState().currentPersona.id !== request.personaId ||
+        usePersonaStore.getState().conversationRevision !== request.conversationRevision
       ) {
-        throw new DOMException('The active persona changed.', 'AbortError')
+        throw new DOMException('The active conversation changed.', 'AbortError')
       }
     }
     const switchPersona = (personaId: string) => {
@@ -324,8 +333,11 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
     setErrorMessage('')
 
     let generatedContent = ''
+    const history: AgentTurn[] = usePersonaStore.getState().messages.map(({ sender, content }) => ({
+      role: sender === 'operator' ? 'user' : 'assistant',
+      content,
+    }))
     addMessage('operator', payload)
-    recordOperatorInteraction(payload)
     setDraft('')
 
     try {
@@ -348,36 +360,43 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
       }
 
       assertActive()
+      let requestRound = 0
       const content = await runAgentTask({
         prompt: payload,
+        history,
         signal: request.aborter.signal,
         request: (turns) => requestAgent(
           `${usePersonaStore.getState().buildSystemPrompt()}${workspaceListing}`,
-          turns, locale, request.aborter.signal,
+          turns, locale, request.aborter.signal, requestRound++ === 0,
         ),
         runTool: (call) => runLocalTool(call, assertActive, switchPersona),
         onWorking: setAgentWorking,
         onContent: (text) => {
           generatedContent = text
-          setPartialReply(usePersonaStore.getState().currentPersona.avatarType === 'argnori'
-            ? parseExpressionReply(text).content
-            : text)
+          setPartialReply(parseCompanionReply(text).content)
         },
       })
 
-      const finalReply: { content: string; expression?: string } = usePersonaStore.getState().currentPersona.avatarType === 'argnori'
-        ? parseExpressionReply(content)
-        : { content: content.trim() }
+      const finalReply = parseCompanionReply(content)
       if (!finalReply.content) throw new Error('DeepSeek returned an empty reply. Please try again.')
       assertActive()
-      addMessage('construct', finalReply.content, finalReply.expression)
+      const agentStore = usePersonaStore.getState()
+      agentStore.completeReply(
+        request.personaId,
+        request.turnId,
+        finalReply.content,
+        agentStore.currentPersona.avatarType === 'argnori' ? finalReply.expression : undefined,
+        finalReply.affinityDelta,
+      )
     } catch (error) {
       if (activeRequestRef.current === request && generatedContent) {
-        const partial: { content: string; expression?: string } = usePersonaStore.getState().currentPersona.avatarType === 'argnori'
-          ? parseExpressionReply(generatedContent)
-          : { content: generatedContent }
-        if (partial.content.trim()) {
-          addMessage('construct', `${partial.content}\n\n${t('agentPartialReply')}`, partial.expression)
+        const partial = parseCompanionReply(generatedContent)
+        if (partial.content) {
+          addMessage(
+            'construct',
+            `${partial.content}\n\n${t('agentPartialReply')}`,
+            usePersonaStore.getState().currentPersona.avatarType === 'argnori' ? partial.expression : undefined,
+          )
         }
       }
       if (

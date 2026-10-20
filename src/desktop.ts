@@ -2,11 +2,14 @@ import type { Persona, TerminalMessage } from './types'
 
 export interface PersistedMemoryState {
   personas: Persona[]
-  currentPersonaId: string
-  syncRate: number
+  currentPersonaId?: string
+  /** Legacy cosmetic scores are accepted on import but do not become affinity. */
+  syncRate?: number
   messages: TerminalMessage[]
   systemLogs: string[]
   soulLink?: number
+  affinities?: Record<string, number>
+  affinityVersion?: 1
 }
 
 interface NeonSoulDesktop {
