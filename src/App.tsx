@@ -126,16 +126,6 @@ function App() {
     return () => document.documentElement.classList.remove('desktop-pet-document')
   }, [petPreview])
 
-  useEffect(() => {
-    if (!petPreview || desktop.isElectron) return
-    const update = (occluded: boolean) => setPetState({ active: true, occluded })
-    const blur = () => update(true)
-    const focus = () => update(false)
-    window.addEventListener('blur', blur)
-    window.addEventListener('focus', focus)
-    return () => { window.removeEventListener('blur', blur); window.removeEventListener('focus', focus) }
-  }, [petPreview])
-
   const enterPet = async () => {
     if (petBusy) return
     setPetBusy(true)

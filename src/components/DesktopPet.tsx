@@ -24,8 +24,14 @@ function containsPoint(element: Element | null, point: PetPoint): boolean {
   return point.x >= bounds.left && point.x < bounds.right && point.y >= bounds.top && point.y < bounds.bottom
 }
 
+function hitsChat(chat: HTMLDivElement | null, point: PetPoint): boolean {
+  const target = document.elementFromPoint(point.x, point.y)
+  return target instanceof Element && Boolean(chat?.contains(target) &&
+    target.closest('.message-body, .command-form, .agent-progress, .agent-error'))
+}
+
 function hitsModel(figure: HTMLDivElement | null, point: PetPoint): boolean {
-  if (!figure) return false
+  if (!figure || !containsPoint(figure, point)) return false
   const target = document.elementFromPoint(point.x, point.y)
   if (target && figure.contains(target) && target.closest('button, select, input, .argnori-pat-surface')) return true
   const canvas = figure.querySelector('canvas')
@@ -156,7 +162,7 @@ export function DesktopPet({ locale, view, occluded = false, onExit }: DesktopPe
       const point = lastPointerRef.current
       const hit = point && (view === 'body'
         ? hitsModel(figureRef.current, point)
-        : containsPoint(chatRef.current, point) || containsPoint(miniHeadRef.current, point) || containsPoint(menuRef.current, point))
+        : hitsChat(chatRef.current, point) || hitsModel(miniHeadRef.current, point) || containsPoint(menuRef.current, point))
       apply(!hit)
     }
     const queue = () => { if (frame === undefined) frame = requestAnimationFrame(check) }
@@ -281,11 +287,6 @@ export function DesktopPet({ locale, view, occluded = false, onExit }: DesktopPe
       )}
       {showChat && (
         <div className="desktop-pet-dock">
-          {occluded && (
-            <div className="desktop-pet-mini-head" ref={miniHeadRef} aria-label={chinese ? 'Nori 的头像' : 'Nori head portrait'}>
-              <Suspense fallback={null}><PetAvatar locale={locale} presentation="head" /></Suspense>
-            </div>
-          )}
           <div
             className="desktop-pet-chat"
             ref={chatRef}
@@ -297,7 +298,15 @@ export function DesktopPet({ locale, view, occluded = false, onExit }: DesktopPe
             onContextMenu={contextMenu}
             onKeyDown={chatKeyDown}
           >
-            <TerminalWindow locale={locale} presentation="pet" />
+            <TerminalWindow
+              locale={locale}
+              presentation="pet"
+              composerAdornment={occluded && (
+                <div className="desktop-pet-mini-head" ref={miniHeadRef} aria-label={chinese ? 'Nori 的头像' : 'Nori head portrait'}>
+                  <Suspense fallback={null}><PetAvatar locale={locale} presentation="head" /></Suspense>
+                </div>
+              )}
+            />
           </div>
         </div>
       )}

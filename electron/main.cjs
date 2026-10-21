@@ -109,7 +109,7 @@ async function createWindow() {
     getMainWindow: () => mainWindow,
     getBaseUrl: () => rendererBaseUrl,
     changed: (state) => broadcastToAppWindows('pet:state', state),
-    occlusion: { onFallback: () => console.warn('Desktop pet occlusion uses the focus-change fallback on this platform.') },
+    occlusion: { onFallback: () => console.warn('Desktop pet occlusion is unavailable; keeping the always-on-top model visible.') },
   })
   await mainWindow.loadURL(rendererBaseUrl)
   createTray()

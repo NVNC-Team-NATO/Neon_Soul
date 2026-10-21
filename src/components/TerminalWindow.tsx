@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ShieldCheck, Square, Wrench } from 'lucide-react'
 import { runAgentTask, type AgentToolCall, type AgentTurn, type AgentReply } from '../agent'
 import { parseCompanionReply } from '../conversation-metadata'
@@ -14,6 +14,7 @@ import './NoriMessage.css'
 interface TerminalWindowProps {
   locale: Locale
   presentation?: 'panel' | 'pet'
+  composerAdornment?: ReactNode
 }
 
 interface ActiveRequest extends PendingReply {
@@ -217,7 +218,7 @@ function formatWorkspaceListing(directory: string, files: Awaited<ReturnType<typ
   return `LOCAL DIRECTORY SCAN // ${directory}\n${lines.join('\n') || '[EMPTY DIRECTORY]'}${truncated}`
 }
 
-export function TerminalWindow({ locale, presentation = 'panel' }: TerminalWindowProps) {
+export function TerminalWindow({ locale, presentation = 'panel', composerAdornment }: TerminalWindowProps) {
   const [draft, setDraft] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [agentWorking, setAgentWorking] = useState(false)
@@ -493,6 +494,7 @@ export function TerminalWindow({ locale, presentation = 'panel' }: TerminalWindo
         )}
         <div ref={messageEndRef} />
       </div>
+      {presentation === 'pet' && composerAdornment}
       <form className="command-form" onSubmit={injectData}>
         <div className="command-input-row">
           <span className="command-prefix" aria-hidden="true">&gt;_</span>

@@ -88,19 +88,21 @@ The desktop app starts the Express API on a local random port, keeps the provide
 ## Nori desktop pet
 
 Click **Desktop pet / 桌宠模式** in the top bar to switch to Nori. The normal
-page hides once the transparent pet windows are ready. Drag her body to move
-her around the desktop; her head remains available for head pats. The chat
+page hides once the transparent, frameless pet windows are ready. Both the model
+and chat stay on top of ordinary application windows, with no background panel
+or wallpaper. Drag her body to move her around the desktop; her head remains available for head pats. The chat
 bubbles and input stay near the bottom right, using the same conversation,
 neural synchronization, expressions, and reply motions as the normal page.
 
 On Windows, a hidden helper checks window bounds and stacking order about
-every 350 ms. When another visible window overlaps the pet, a compact live
-head appears above the chat. Moving the covering window away restores the
+every 350 ms. When another topmost window overlaps the pet, a compact live
+head appears below the chat bubbles, just behind the input's upper-left edge.
+Moving the covering window away restores the
 unobstructed view. This uses window geometry, without screen capture or image
 recognition. Transparent parts of the pet windows let mouse input pass through.
 Geometry checks can count a window's transparent margins as overlap. Other
-platforms, or an unavailable Windows helper, approximate occlusion using focus
-changes instead.
+platforms, or an unavailable Windows helper, keep the full model visible;
+switching focus alone does not trigger compact mode.
 
 Right-click anywhere in the pet chat, including its input, for a menu containing
 **Return to normal view / 返回正常页面**. Keyboard users can press Shift+F10
@@ -112,9 +114,9 @@ Switching with the entry button or return menu stops an unfinished chat task
 and saves any text already received as an incomplete reply, without awarding
 synchronization or playing a reply motion.
 
-The browser-only view offers an in-page preview with a draggable model and the
-same return menu. Its focus-based compact preview does not create desktop
-overlay windows.
+The browser-only view offers a transparent in-page preview with a draggable
+model and the same return menu. Desktop overlays are provided by the Electron
+app.
 
 ## Persona memories
 

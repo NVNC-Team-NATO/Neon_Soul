@@ -19,10 +19,6 @@ html.desktop-pet-document #root {
   pointer-events: none;
 }
 
-.desktop-pet-view-preview {
-  background: radial-gradient(ellipse at 36% 65%, #16373a, transparent 64%), #091417;
-}
-
 .desktop-pet-figure {
   position: absolute;
   pointer-events: auto;
@@ -67,14 +63,25 @@ html.desktop-pet-document #root {
   -webkit-app-region: no-drag;
 }
 .desktop-pet-chat:focus-visible { outline: 1px dashed #b5eadf66; outline-offset: 5px; border-radius: 17px; }
+.desktop-pet[data-occluded="true"] .desktop-pet-chat { height: min(396px, calc(100dvh - 24px)); }
 .desktop-pet-mini-head {
-  width: 108px;
-  height: 104px;
-  max-height: 24vh;
+  position: relative;
+  z-index: 0;
+  align-self: flex-start;
+  width: 148px;
+  height: min(148px, max(1px, calc(100dvh - 100px)));
+  overflow: hidden;
   flex: 0 0 auto;
-  margin: 0 10px 3px 0;
+  margin: 0 0 -8px 20px;
   pointer-events: auto;
   -webkit-app-region: no-drag;
+}
+.desktop-pet-mini-head > .argnori-avatar {
+  position: absolute;
+  left: calc(50% - 95px);
+  bottom: 0;
+  width: 190px;
+  height: 216px;
 }
 .desktop-pet-chat .terminal-panel-pet {
   height: 100%;
@@ -123,6 +130,8 @@ html.desktop-pet-document #root {
 .terminal-panel-pet .message-operator .message-body p { color: #17352e; }
 .terminal-panel-pet .nori-message-action { padding: 4px 7px; color: #b1cbc6; background: #b5eadf08; font-size: .9em; }
 .terminal-panel-pet .command-form {
+  position: relative;
+  z-index: 1;
   flex: 0 0 auto;
   margin: 0 2px;
   padding: 0 7px 0 13px;
@@ -168,5 +177,5 @@ html.desktop-pet-document #root {
 
 @media (max-width: 720px) {
   .desktop-pet-view-preview .desktop-pet-figure { width: min(240px, calc(100vw - 24px)); height: min(430px, max(1px, calc(62dvh - 48px))); }
-  .desktop-pet-view-preview .desktop-pet-chat { height: min(236px, 38dvh); }
+  .desktop-pet-view-preview[data-occluded="false"] .desktop-pet-chat { height: min(236px, 38dvh); }
 }

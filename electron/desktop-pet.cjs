@@ -9,19 +9,16 @@ function watchOcclusion(body, changed, options = {}) {
   let stopped = false
   let fallback = false
   let startup
-  const focus = () => changed(false)
-  const blur = () => changed(true)
-  const useFocusFallback = () => {
+  const useUncoveredFallback = () => {
     if (stopped || fallback) return
     fallback = true
     clearTimeout(startup)
     child?.kill()
-    body.on('focus', focus)
-    body.on('blur', blur)
-    changed(!body.isFocused())
+    // Both pet windows stay on top; losing focus does not mean the model is covered.
+    changed(false)
     options.onFallback?.()
   }
-  if (platform !== 'win32') useFocusFallback()
+  if (platform !== 'win32') useUncoveredFallback()
   else {
     try {
       const handle = body.getNativeWindowHandle()
@@ -45,24 +42,22 @@ function watchOcclusion(body, changed, options = {}) {
           if (line === '0' || line === '1') {
             clearTimeout(startup)
             changed(line === '1')
-          } else if (line === 'error') useFocusFallback()
+          } else if (line === 'error') useUncoveredFallback()
         }
-        if (buffer.length > 64) useFocusFallback()
+        if (buffer.length > 64) useUncoveredFallback()
       })
-      child.once('error', useFocusFallback)
-      child.once('exit', useFocusFallback)
-      startup = setTimeout(useFocusFallback, 8_000)
+      child.once('error', useUncoveredFallback)
+      child.once('exit', useUncoveredFallback)
+      startup = setTimeout(useUncoveredFallback, 8_000)
       startup.unref?.()
     } catch {
-      useFocusFallback()
+      useUncoveredFallback()
     }
   }
   return () => {
     stopped = true
     clearTimeout(startup)
     child?.kill()
-    body.removeListener('focus', focus)
-    body.removeListener('blur', blur)
   }
 }
 
@@ -144,7 +139,7 @@ function createDesktopPetController(options) {
           width: bodyWidth, height: bodyHeight,
           x: area.x + Math.min(24, Math.max(0, area.width - bodyWidth)),
           y: area.y + Math.max(0, area.height - bodyHeight - 24),
-          alwaysOnTop: false,
+          alwaysOnTop: true,
         })
         chat = new BrowserWindow({ ...shared,
           width: chatWidth, height: chatHeight,

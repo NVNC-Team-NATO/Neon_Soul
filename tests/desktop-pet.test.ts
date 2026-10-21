@@ -76,7 +76,7 @@ test('pet mode is explicit and hides normal window only after both secure transp
   const entering = controller.enter()
   assert.equal(controller.enter(), entering, 'concurrent enter reuses the same pair')
   const [body, chat] = FakeWindow.created.slice(1)
-  assert.equal(body.options.alwaysOnTop, false)
+  assert.equal(body.options.alwaysOnTop, true)
   assert.equal(chat.options.alwaysOnTop, true)
   assert.equal(chat.options.x, 1296)
   assert.equal(chat.options.y, 606)
@@ -131,16 +131,18 @@ test('pet readiness cancellation or renderer failure restores the normal window 
   }
 })
 
-test('pet fallback emits focus-based compact-head changes and dispose removes listeners without showing the main window', async () => {
+test('always-on-top pet fallback stays uncovered on focus loss and disposes without showing the main window', async () => {
   const { main, controller, changes } = petController()
   const entering = controller.enter()
   const [body, chat] = FakeWindow.created.slice(1)
+  body.focused = false
   body.emit('ready-to-show'); chat.emit('ready-to-show')
   await entering
   body.emit('blur')
-  assert.deepEqual(changes.at(-1), { active: true, occluded: true })
+  assert.deepEqual(changes.at(-1), { active: true, occluded: false })
   body.emit('focus')
   assert.deepEqual(changes.at(-1), { active: true, occluded: false })
+  assert.equal(body.listenerCount('blur'), 0, 'focus changes never approximate occlusion for topmost windows')
   controller.dispose()
   assert.equal(body.listenerCount('blur'), 0)
   assert.equal(body.destroyed, true)
@@ -193,10 +195,13 @@ test('Windows native occlusion helper is hidden, streams transitions, falls back
   child.stdout.emit('data', Buffer.from('1\n0'))
   child.stdout.emit('data', Buffer.from('\n'))
   assert.deepEqual(changes, [true, false])
+  child.stdout.emit('data', Buffer.from('1\n'))
+  assert.equal(changes.at(-1), true)
   child.emit('exit', 1)
   assert.equal(child.killed, true)
+  assert.equal(changes.at(-1), false, 'native helper failure clears stale occlusion instead of guessing from focus')
   body.emit('blur')
-  assert.equal(changes.at(-1), true)
+  assert.equal(changes.at(-1), false)
   stop()
   assert.equal(body.listenerCount('blur'), 0)
   const length = changes.length
