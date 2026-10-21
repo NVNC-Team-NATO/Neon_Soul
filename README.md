@@ -28,6 +28,8 @@ us know. Thank you.
 - **16 expressions:** choose an expression below the model, or use **Auto** to
   follow her replies. Automatic expressions fade back to the default after a
   short pause; manual selections stay until you change or reset them.
+  A newly shown compact head inherits the current live expression and its
+  remaining display time. Opening it does not replay old or imported reactions.
 - **Expressive replies:** Nori can pair dialogue with detailed action paragraphs,
   grounded in her silver-white hair, mint eyes, black/teal bow, and black/white
   outfit. Action narration is styled separately from speech. DeepSeek chooses

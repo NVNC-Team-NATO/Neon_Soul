@@ -4,7 +4,8 @@ import type { Locale } from '../i18n'
 import { usePersonaStore } from '../store/usePersonaStore'
 import { Live2DEngine, createPhysicsPlugin, type Live2DModel } from '../live2d/engine.js'
 import { ARGNORI_EXPRESSIONS, isExpressionName } from '../live2d/expressions'
-import { ExpressionManager, type ExpressionSnapshot } from '../live2d/expression-manager'
+import type { ExpressionSnapshot } from '../live2d/expression-manager'
+import { getNoriExpressionRuntime, type NoriExpressionRuntime } from '../live2d/nori-expression-runtime'
 import { loadCubismCore } from '../live2d/load-core'
 import { HeadPat } from '../live2d/head-pat'
 import { createHeadPatPlugin } from '../live2d/head-pat-plugin'
@@ -20,7 +21,7 @@ interface ARGNoriAvatarProps {
 export function ARGNoriAvatar({ locale, presentation = 'panel' }: ARGNoriAvatarProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const patRef = useRef<HTMLButtonElement>(null)
-  const managerRef = useRef<ExpressionManager | null>(null)
+  const managerRef = useRef<NoriExpressionRuntime | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [expression, setExpression] = useState<ExpressionSnapshot>({ expression: '00_Default', mode: 'automatic' })
@@ -45,25 +46,28 @@ export function ARGNoriAvatar({ locale, presentation = 'panel' }: ARGNoriAvatarP
     const reducedMotionChanged = () => motions.setReducedMotion(reducedMotion.matches)
     reducedMotionChanged()
     reducedMotion.addEventListener('change', reducedMotionChanged)
-    const manager = new ExpressionManager((next) => {
+    const manager = getNoriExpressionRuntime()
+    const applyExpression = (next: ExpressionSnapshot) => {
+      if (disposed) return
       setExpression(next)
       model?.setExpression(next.expression)
       gesture.enabled = next.expression !== 'Sleep'
       motions.updateExpression(next)
-    })
+    }
+    const unsubscribeExpression = manager.subscribe(applyExpression)
     managerRef.current = manager
-    setExpression(manager.snapshot())
+    applyExpression(manager.snapshot())
     // Seeded/imported history stays silent; only newly appended replies animate.
     const unsubscribe = usePersonaStore.subscribe((state, previous) => {
-      if (state.messages === previous.messages) return
       const replacedHistory = state.personas !== previous.personas ||
+        state.conversationRevision !== previous.conversationRevision ||
         state.currentPersona.id !== previous.currentPersona.id ||
         previous.messages.some((message, index) => state.messages[index]?.id !== message.id)
-      if (replacedHistory) { motions.cancel(); manager.reset(); return }
+      if (replacedHistory) { motions.cancel(); return }
+      if (state.messages === previous.messages) return
       for (const message of appendedConstructReplies(state.messages, previous.messages)) {
         if (message.personaId !== 'nori' && message.personaId !== 'argnori') continue
         const replyExpression = isExpressionName(message.expression) ? message.expression : '00_Default'
-        manager.request(replyExpression)
         motions.request(message.motion, replyExpression)
       }
     })
@@ -192,7 +196,7 @@ export function ARGNoriAvatar({ locale, presentation = 'panel' }: ARGNoriAvatarP
       disposed = true
       unsubscribe()
       motions.dispose()
-      manager.dispose()
+      unsubscribeExpression()
       managerRef.current = null
       removePat?.()
       removePresentation?.()

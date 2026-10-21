@@ -7,6 +7,7 @@ import { DeepSeekSettings } from './components/DeepSeekSettings'
 import { PersonaInjector } from './components/PersonaInjector'
 import { TerminalWindow } from './components/TerminalWindow'
 import { usePersonaStore } from './store/usePersonaStore'
+import { getNoriExpressionRuntime } from './live2d/nori-expression-runtime'
 import { desktop, type DesktopPetState, type PersistedMemoryState } from './desktop'
 import { getSoulLinkProfile, type PersonaTheme } from './types'
 import { personaStatus, personaSubtitle, soulLinkLabel, systemLogLabel, themeLabel, translate, type Locale } from './i18n'
@@ -63,6 +64,9 @@ function App() {
       affinityVersion: 1,
     }
   }
+
+  // Track live replies before memory hydration, even when the compact head is not mounted.
+  useEffect(() => { getNoriExpressionRuntime() }, [])
 
   useEffect(() => {
     let active = true
