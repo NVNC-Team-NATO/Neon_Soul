@@ -79,9 +79,42 @@ reply metadata, action narration, native reaction priority, expression timing,
 and canvas resizing.
 Use `npm run test:agent` to check long-task generation, continuation, cancellation,
 API request handling, and chunked file writes.
+Use `npm run test:pet` to check desktop-pet window lifecycle, occlusion fallback,
+mouse passthrough, layout, and shared memory updates.
 Use `npm start` to launch the built Electron desktop app, or `npm run dist` to create a Windows NSIS installer in `release/`. `npm run start:server` remains available for starting only the Express server.
 
 The desktop app starts the Express API on a local random port, keeps the provider key and memory vault under Electron's per-user data directory, and loads the bundled renderer without exposing Node.js APIs to the page. The tray menu can show the app, export the memory vault, open the data directory, or quit. `Ctrl+Shift+N` toggles the window.
+
+## Nori desktop pet
+
+Click **Desktop pet / 桌宠模式** in the top bar to switch to Nori. The normal
+page hides once the transparent pet windows are ready. Drag her body to move
+her around the desktop; her head remains available for head pats. The chat
+bubbles and input stay near the bottom right, using the same conversation,
+neural synchronization, expressions, and reply motions as the normal page.
+
+On Windows, a hidden helper checks window bounds and stacking order about
+every 350 ms. When another visible window overlaps the pet, a compact live
+head appears above the chat. Moving the covering window away restores the
+unobstructed view. This uses window geometry, without screen capture or image
+recognition. Transparent parts of the pet windows let mouse input pass through.
+Geometry checks can count a window's transparent margins as overlap. Other
+platforms, or an unavailable Windows helper, approximate occlusion using focus
+changes instead.
+
+Right-click anywhere in the pet chat, including its input, for a menu containing
+**Return to normal view / 返回正常页面**. Keyboard users can press Shift+F10
+in the chat. The tray's show action or `Ctrl+Shift+N` also returns to the normal
+page. Returning preserves saved messages and synchronization. Pet mode opens
+only when requested; it is not enabled automatically at startup.
+
+Switching with the entry button or return menu stops an unfinished chat task
+and saves any text already received as an incomplete reply, without awarding
+synchronization or playing a reply motion.
+
+The browser-only view offers an in-page preview with a draggable model and the
+same return menu. Its focus-based compact preview does not create desktop
+overlay windows.
 
 ## Persona memories
 

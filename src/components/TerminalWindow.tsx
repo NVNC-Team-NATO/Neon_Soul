@@ -4,6 +4,7 @@ import { runAgentTask, type AgentToolCall, type AgentTurn, type AgentReply } fro
 import { parseCompanionReply } from '../conversation-metadata'
 import { desktop } from '../desktop'
 import { isNoriConstructMessage } from '../nori-narrative'
+import { saveIncompleteReply, stopPendingReplyForViewChange, type PendingReply } from '../pending-reply'
 import { usePersonaStore } from '../store/usePersonaStore'
 import { translate, type Locale } from '../i18n'
 import type { Persona, TerminalMessage } from '../types'
@@ -12,13 +13,11 @@ import './NoriMessage.css'
 
 interface TerminalWindowProps {
   locale: Locale
+  presentation?: 'panel' | 'pet'
 }
 
-interface ActiveRequest {
-  aborter: AbortController
-  personaId: string
+interface ActiveRequest extends PendingReply {
   turnId: string
-  conversationRevision: number
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -218,7 +217,7 @@ function formatWorkspaceListing(directory: string, files: Awaited<ReturnType<typ
   return `LOCAL DIRECTORY SCAN // ${directory}\n${lines.join('\n') || '[EMPTY DIRECTORY]'}${truncated}`
 }
 
-export function TerminalWindow({ locale }: TerminalWindowProps) {
+export function TerminalWindow({ locale, presentation = 'panel' }: TerminalWindowProps) {
   const [draft, setDraft] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [agentWorking, setAgentWorking] = useState(false)
@@ -255,6 +254,19 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
       activeRequestRef.current = null
     }
   }, [])
+
+  useEffect(() => {
+    const beforeViewChange = () => {
+      if (!stopPendingReplyForViewChange(activeRequestRef, translate(locale, 'agentPartialReply'))) return
+      sendingRef.current = false
+      setAgentWorking(false)
+      setIsSending(false)
+      setPartialReply('')
+      setErrorMessage('')
+    }
+    window.addEventListener('neon-soul-before-view-change', beforeViewChange)
+    return () => window.removeEventListener('neon-soul-before-view-change', beforeViewChange)
+  }, [locale])
 
   useEffect(() => {
     const aborter = new AbortController()
@@ -310,6 +322,7 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
       personaId: usePersonaStore.getState().currentPersona.id,
       turnId: crypto.randomUUID(),
       conversationRevision: usePersonaStore.getState().conversationRevision,
+      generatedContent: '',
     }
     activeRequestRef.current = request
     const assertActive = () => {
@@ -335,7 +348,6 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
     setPartialReply('')
     setErrorMessage('')
 
-    let generatedContent = ''
     const history: AgentTurn[] = usePersonaStore.getState().messages.map(({ sender, content }) => ({
       role: sender === 'operator' ? 'user' : 'assistant',
       content,
@@ -375,7 +387,7 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
         runTool: (call) => runLocalTool(call, assertActive, switchPersona),
         onWorking: setAgentWorking,
         onContent: (text) => {
-          generatedContent = text
+          request.generatedContent = text
           setPartialReply(parseCompanionReply(text).content)
         },
       })
@@ -393,16 +405,7 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
         request.personaId === 'nori' ? finalReply.motion : undefined,
       )
     } catch (error) {
-      if (activeRequestRef.current === request && generatedContent) {
-        const partial = parseCompanionReply(generatedContent)
-        if (partial.content) {
-          addMessage(
-            'construct',
-            `${partial.content}\n\n${t('agentPartialReply')}`,
-            usePersonaStore.getState().currentPersona.avatarType === 'argnori' ? partial.expression : undefined,
-          )
-        }
-      }
+      if (activeRequestRef.current === request) saveIncompleteReply(request, t('agentPartialReply'))
       if (
         activeRequestRef.current !== request ||
         request.aborter.signal.aborted ||
@@ -437,7 +440,7 @@ export function TerminalWindow({ locale }: TerminalWindowProps) {
         : t('agentUnavailable')
 
   return (
-    <section className="terminal-panel" aria-label={locale === 'zh' ? '神经对话终端' : 'Neural chat terminal'}>
+    <section className={`terminal-panel${presentation === 'pet' ? ' terminal-panel-pet' : ''}`} data-presentation={presentation} aria-label={locale === 'zh' ? '神经对话终端' : 'Neural chat terminal'}>
       <div className="terminal-header">
         <div className="section-kicker"><span className="live-dot" /> {t('liveChannel')}</div>
         <div className={`terminal-header-right ${agentState === 'ready' ? 'agent-connected' : 'agent-disconnected'}`}>

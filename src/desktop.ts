@@ -1,5 +1,14 @@
 import type { Persona, TerminalMessage } from './types'
 
+export interface DesktopPetState {
+  active: boolean
+  occluded: boolean
+}
+
+export interface MemoryUpdateContext {
+  kind: 'live' | 'import'
+}
+
 export interface PersistedMemoryState {
   personas: Persona[]
   currentPersonaId?: string
@@ -28,7 +37,13 @@ interface NeonSoulDesktop {
   writeWorkspaceFile: (relativePath: string, content: string, append?: boolean) => Promise<{ path: string; written: boolean }>
   runWorkspaceCommand: (command: string) => Promise<{ exitCode: number | null; output: string }>
   notify: (title: string, body: string) => Promise<void>
-  onExportRequest: (callback: () => void) => void
+  onExportRequest: (callback: () => void) => () => void
+  enterPetMode?: () => Promise<DesktopPetState>
+  exitPetMode?: () => Promise<DesktopPetState>
+  getPetState?: () => Promise<DesktopPetState>
+  onPetStateChanged?: (callback: (state: DesktopPetState) => void) => () => void
+  onMemoryUpdated?: (callback: (state: PersistedMemoryState, context?: MemoryUpdateContext) => void) => () => void
+  setPetMousePassthrough?: (ignore: boolean) => Promise<{ ignoring: boolean }>
 }
 
 export interface WorkspaceInfo {
@@ -91,5 +106,17 @@ export const desktop = {
     return window.neonSoulDesktop.runWorkspaceCommand(command)
   },
   notify: (title: string, body: string) => window.neonSoulDesktop?.notify(title, body) ?? Promise.resolve(),
-  onExportRequest: (callback: () => void) => window.neonSoulDesktop?.onExportRequest(callback),
+  onExportRequest: (callback: () => void): (() => void) => window.neonSoulDesktop?.onExportRequest(callback) ?? (() => {}),
+  enterPetMode: (): Promise<DesktopPetState> => window.neonSoulDesktop?.enterPetMode?.()
+    ?? Promise.resolve({ active: true, occluded: false }),
+  exitPetMode: (): Promise<DesktopPetState> => window.neonSoulDesktop?.exitPetMode?.()
+    ?? Promise.resolve({ active: false, occluded: false }),
+  getPetState: (): Promise<DesktopPetState> => window.neonSoulDesktop?.getPetState?.()
+    ?? Promise.resolve({ active: false, occluded: false }),
+  onPetStateChanged: (callback: (state: DesktopPetState) => void): (() => void) =>
+    window.neonSoulDesktop?.onPetStateChanged?.(callback) ?? (() => {}),
+  onMemoryUpdated: (callback: (state: PersistedMemoryState, context?: MemoryUpdateContext) => void): (() => void) =>
+    window.neonSoulDesktop?.onMemoryUpdated?.(callback) ?? (() => {}),
+  setPetMousePassthrough: (ignore: boolean): Promise<{ ignoring: boolean }> =>
+    window.neonSoulDesktop?.setPetMousePassthrough?.(ignore) ?? Promise.resolve({ ignoring: false }),
 }

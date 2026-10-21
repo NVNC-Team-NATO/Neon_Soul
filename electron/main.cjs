@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, shell, Tray } = require('electron')
+const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { spawn } = require('node:child_process')
@@ -8,6 +8,14 @@ let apiServer
 let runningServerPromise
 let mainWindow
 let tray
+let desktopPet
+let rendererBaseUrl
+let memoryCache
+let memoryLoaded = false
+let memoryLoading
+let memoryWriteChain = Promise.resolve()
+let memoryWritesPending = 0
+let flushingQuit = false
 let workspaceRoot = null
 const workspaceRoots = new Map()
 const isDevelopment = process.argv.includes('--dev')
@@ -75,6 +83,11 @@ async function createWindow() {
 
   mainWindow.once('ready-to-show', () => mainWindow.show())
   mainWindow.on('close', (event) => {
+    if (!app.isQuitting && (desktopPet?.state().active || desktopPet?.windows().length)) {
+      event.preventDefault()
+      desktopPet.exit()
+      return
+    }
     if (!app.isQuitting && !isDevelopment) {
       event.preventDefault()
       mainWindow.hide()
@@ -87,9 +100,21 @@ async function createWindow() {
     return { action: 'deny' }
   })
 
-  await mainWindow.loadURL(isDevelopment ? 'http://127.0.0.1:5173' : runningServer.url)
+  rendererBaseUrl = isDevelopment ? 'http://127.0.0.1:5173' : runningServer.url
+  // Lazy loading also keeps isolated workspace-IPC tests independent of window setup.
+  const { createDesktopPetController } = require('./desktop-pet.cjs')
+  desktopPet?.dispose()
+  desktopPet = createDesktopPetController({
+    BrowserWindow, screen, preloadPath: path.join(__dirname, 'preload.cjs'),
+    getMainWindow: () => mainWindow,
+    getBaseUrl: () => rendererBaseUrl,
+    changed: (state) => broadcastToAppWindows('pet:state', state),
+    occlusion: { onFallback: () => console.warn('Desktop pet occlusion uses the focus-change fallback on this platform.') },
+  })
+  await mainWindow.loadURL(rendererBaseUrl)
   createTray()
   globalShortcut.register('CommandOrControl+Shift+N', () => {
+    if (desktopPet.state().active || desktopPet.windows().length) { desktopPet.exit(); return }
     if (mainWindow.isVisible()) mainWindow.hide()
     else {
       mainWindow.show()
@@ -102,38 +127,103 @@ function dataPath() {
   return path.join(app.getPath('userData'), 'neon-soul-memory.json')
 }
 
+function appWindows() {
+  return [mainWindow, ...(desktopPet?.windows() ?? [])].filter((window) => window && !window.isDestroyed())
+}
+
+function broadcastToAppWindows(channel, value, exceptSender, ...metadata) {
+  for (const window of appWindows()) {
+    if (window.webContents !== exceptSender && !window.webContents.isDestroyed()) {
+      window.webContents.send(channel, value, ...metadata)
+    }
+  }
+}
+
+function requireAppSender(event) {
+  if (!desktopPet?.isKnownSender(event?.sender)) throw new Error('This request must come from a NEON_SOUL window.')
+}
+
+async function loadMemoryCache() {
+  if (memoryLoaded) return memoryCache
+  if (!memoryLoading) {
+    memoryLoading = (async () => {
+      try { memoryCache = JSON.parse(await fs.readFile(dataPath(), 'utf8')) }
+      catch (error) {
+        if (!error || error.code !== 'ENOENT') throw error
+        memoryCache = null
+      }
+      memoryLoaded = true
+      return memoryCache
+    })().finally(() => { memoryLoading = undefined })
+  }
+  return memoryLoading
+}
+
+async function currentMemory() {
+  await memoryWriteChain
+  return loadMemoryCache()
+}
+
+function saveMemory(state, sender, kind = 'live') {
+  const serialized = JSON.stringify(state, null, 2)
+  if (!serialized) return Promise.reject(new Error('A memory vault state is required.'))
+  const snapshot = JSON.parse(serialized)
+  const operation = memoryWriteChain.then(async () => {
+    const previous = await loadMemoryCache()
+    if (JSON.stringify(previous, null, 2) === serialized) return { saved: true }
+    const temporaryPath = `${dataPath()}.${process.pid}.tmp`
+    try {
+      await fs.mkdir(path.dirname(dataPath()), { recursive: true })
+      await fs.writeFile(temporaryPath, serialized, { encoding: 'utf8', mode: 0o600 })
+      await fs.rename(temporaryPath, dataPath())
+    } catch (error) {
+      await fs.unlink(temporaryPath).catch(() => {})
+      throw error
+    }
+    memoryCache = snapshot
+    memoryLoaded = true
+    broadcastToAppWindows('memory:updated', snapshot, sender, { kind })
+    return { saved: true }
+  })
+  memoryWritesPending += 1
+  const result = operation.finally(() => { memoryWritesPending -= 1 })
+  memoryWriteChain = result.catch(() => {})
+  return result
+}
+
+function showNormalWindow() {
+  if (desktopPet?.state().active || desktopPet?.windows().length) desktopPet.exit()
+  else if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.focus() }
+}
+
 function createTray() {
   if (tray) return
   tray = new Tray(nativeImage.createEmpty())
   tray.setToolTip('NEON_SOUL')
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Show NEON_SOUL', click: () => { mainWindow.show(); mainWindow.focus() } },
+    { label: 'Show NEON_SOUL', click: showNormalWindow },
     { label: 'Export memory vault', click: () => mainWindow.webContents.send('memory:export-request') },
     { label: 'Open data folder', click: () => shell.openPath(app.getPath('userData')) },
     { type: 'separator' },
     { label: 'Quit', click: () => { app.isQuitting = true; app.quit() } },
   ]))
   tray.on('click', () => {
+    if (desktopPet?.state().active || desktopPet?.windows().length) { showNormalWindow(); return }
     if (mainWindow.isVisible()) mainWindow.hide()
     else mainWindow.show()
   })
 }
 
-ipcMain.handle('memory:load', async () => {
-  try {
-    return JSON.parse(await fs.readFile(dataPath(), 'utf8'))
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return null
-    throw error
-  }
+ipcMain.handle('pet:enter', (event) => { requireAppSender(event); return desktopPet.enter() })
+ipcMain.handle('pet:exit', (event) => { requireAppSender(event); return desktopPet.exit() })
+ipcMain.handle('pet:get-state', (event) => { requireAppSender(event); return desktopPet.state() })
+ipcMain.handle('pet:set-mouse-passthrough', (event, ignore) => {
+  requireAppSender(event)
+  return desktopPet.setMousePassthrough(event.sender, ignore)
 })
 
-ipcMain.handle('memory:save', async (_event, state) => {
-  const temporaryPath = `${dataPath()}.${process.pid}.tmp`
-  await fs.writeFile(temporaryPath, JSON.stringify(state, null, 2), { encoding: 'utf8', mode: 0o600 })
-  await fs.rename(temporaryPath, dataPath())
-  return { saved: true }
-})
+ipcMain.handle('memory:load', currentMemory)
+ipcMain.handle('memory:save', (event, state) => saveMemory(state, event?.sender))
 
 ipcMain.handle('memory:export', async (_event, state) => {
   const result = await dialog.showSaveDialog(mainWindow, {
@@ -142,18 +232,20 @@ ipcMain.handle('memory:export', async (_event, state) => {
     filters: [{ name: 'NEON_SOUL Memory', extensions: ['json'] }],
   })
   if (result.canceled || !result.filePath) return { canceled: true }
-  await fs.writeFile(result.filePath, JSON.stringify(state, null, 2), 'utf8')
+  await fs.writeFile(result.filePath, JSON.stringify((await currentMemory()) ?? state, null, 2), 'utf8')
   return { canceled: false, filePath: result.filePath }
 })
 
-ipcMain.handle('memory:import', async () => {
+ipcMain.handle('memory:import', async (event) => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Import NEON_SOUL memory vault',
     properties: ['openFile'],
     filters: [{ name: 'NEON_SOUL Memory', extensions: ['json'] }],
   })
   if (result.canceled || !result.filePaths[0]) return { canceled: true }
-  return { canceled: false, state: JSON.parse(await fs.readFile(result.filePaths[0], 'utf8')) }
+  const state = JSON.parse(await fs.readFile(result.filePaths[0], 'utf8'))
+  await saveMemory(state, event?.sender, 'import')
+  return { canceled: false, state }
 })
 
 async function chooseFile(filters) {
@@ -359,11 +451,24 @@ app.on('window-all-closed', () => {
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) {
     void createWindow()
-  }
+  } else showNormalWindow()
 })
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
   app.isQuitting = true
-  globalShortcut.unregisterAll()
-  apiServer?.close()
+  if (!flushingQuit) {
+    desktopPet?.dispose()
+    globalShortcut.unregisterAll()
+    apiServer?.close()
+  }
+  if (memoryWritesPending > 0) {
+    event.preventDefault()
+    if (!flushingQuit) {
+      flushingQuit = true
+      void (async () => {
+        while (memoryWritesPending > 0) await memoryWriteChain
+        app.quit()
+      })()
+    }
+  }
 })

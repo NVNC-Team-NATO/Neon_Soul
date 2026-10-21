@@ -1,13 +1,13 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   Activity, AudioLines, ChevronDown, CircleHelp, Command, Cpu, Database,
-  Disc3, Download, Fingerprint, FolderOpen, Languages, Plus, Radio, Settings2, Shield, Sparkles, Upload, Wifi,
+  Disc3, Download, Fingerprint, FolderOpen, Languages, Monitor, Plus, Radio, Settings2, Shield, Sparkles, Upload, Wifi,
 } from 'lucide-react'
 import { DeepSeekSettings } from './components/DeepSeekSettings'
 import { PersonaInjector } from './components/PersonaInjector'
 import { TerminalWindow } from './components/TerminalWindow'
 import { usePersonaStore } from './store/usePersonaStore'
-import { desktop, type PersistedMemoryState } from './desktop'
+import { desktop, type DesktopPetState, type PersistedMemoryState } from './desktop'
 import { getSoulLinkProfile, type PersonaTheme } from './types'
 import { personaStatus, personaSubtitle, soulLinkLabel, systemLogLabel, themeLabel, translate, type Locale } from './i18n'
 
@@ -17,6 +17,9 @@ const HoloAvatar = lazy(() =>
 const ARGNoriAvatar = lazy(() =>
   import('./components/ARGNoriAvatar').then((module) => ({ default: module.ARGNoriAvatar })),
 )
+const DesktopPet = lazy(() => import('./components/DesktopPet').then((module) => ({ default: module.DesktopPet })))
+const requestedPetSurface = new URLSearchParams(window.location.search).get('pet')
+const petSurface = requestedPetSurface === 'body' || requestedPetSurface === 'chat' ? requestedPetSurface : null
 
 const themeIcons: Record<PersonaTheme, string> = {
   cyberpunk: '◈',
@@ -27,6 +30,12 @@ const themeIcons: Record<PersonaTheme, string> = {
 function App() {
   const [isInjectorOpen, setIsInjectorOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [petState, setPetState] = useState<DesktopPetState>({ active: false, occluded: false })
+  const [petPreview, setPetPreview] = useState(false)
+  const [petBusy, setPetBusy] = useState(false)
+  const [petError, setPetError] = useState('')
+  const [memoryReady, setMemoryReady] = useState(false)
+  const nativePetActive = useRef(false)
   const [locale, setLocale] = useState<Locale>(() => {
     const savedLocale = window.localStorage.getItem('neon-soul-locale')
     return savedLocale === 'en' || savedLocale === 'zh' ? savedLocale : 'zh'
@@ -40,6 +49,7 @@ function App() {
   const systemLogs = usePersonaStore((state) => state.systemLogs)
   const syncPersona = usePersonaStore((state) => state.syncPersona)
   const replacePersistedState = usePersonaStore((state) => state.replacePersistedState)
+  const applyLiveState = usePersonaStore((state) => state.applyLiveState)
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
 
   const persistedState = (): PersistedMemoryState => {
@@ -56,23 +66,106 @@ function App() {
 
   useEffect(() => {
     let active = true
-    desktop.load().then((state) => {
-      if (active && state) replacePersistedState(state)
-    }).catch((error: unknown) => console.error('NEON_SOUL memory load failed:', error))
-    return () => { active = false }
-  }, [replacePersistedState])
-
-  useEffect(() => {
-    const save = () => desktop.save(persistedState()).catch((error: unknown) => {
-      console.error('NEON_SOUL memory save failed:', error)
+    let hydrated = false
+    let receivingMemory = false
+    let receivedVersion = 0
+    const apply = (state: PersistedMemoryState, live = false) => {
+      receivingMemory = true
+      try {
+        if (live && hydrated) applyLiveState(state)
+        else replacePersistedState(state)
+        hydrated = true
+        setMemoryReady(true)
+      } finally { receivingMemory = false }
+    }
+    // Subscribe before loading: a newer peer update must win over an in-flight disk snapshot.
+    const stopReceiving = desktop.onMemoryUpdated((state, context) => {
+      if (!active) return
+      receivedVersion += 1
+      apply(state, context?.kind === 'live')
     })
-    const unsubscribe = usePersonaStore.subscribe(save)
-    return unsubscribe
+    const save = () => {
+      if (!hydrated || receivingMemory || petSurface === 'body' || (!petSurface && desktop.isElectron && nativePetActive.current)) return
+      return desktop.save(persistedState()).catch((error: unknown) => {
+        console.error('NEON_SOUL memory save failed:', error)
+      })
+    }
+    const stopSaving = usePersonaStore.subscribe(save)
+    const loadVersion = receivedVersion
+    void desktop.load().then((state) => {
+      if (!active || receivedVersion !== loadVersion) return
+      if (state) apply(state)
+      hydrated = true
+      setMemoryReady(true)
+    }).catch((error: unknown) => {
+      console.error('NEON_SOUL memory load failed:', error)
+      if (active) { hydrated = true; setMemoryReady(true) }
+    })
+    return () => { active = false; stopReceiving(); stopSaving() }
+  }, [replacePersistedState, applyLiveState])
+
+  useEffect(() => {
+    let active = true
+    let receivedVersion = 0
+    const apply = (state: DesktopPetState) => {
+      if (!active) return
+      nativePetActive.current = state.active
+      setPetState(state)
+    }
+    const unsubscribe = desktop.onPetStateChanged((state) => { receivedVersion += 1; apply(state) })
+    const lookupVersion = receivedVersion
+    void desktop.getPetState().then((state) => {
+      if (receivedVersion === lookupVersion) apply(state)
+    }).catch((error: unknown) => console.error('Desktop pet state lookup failed:', error))
+    return () => { active = false; unsubscribe() }
   }, [])
 
   useEffect(() => {
-    desktop.onExportRequest(() => { void desktop.export(persistedState()) })
-  }, [])
+    const petDocument = Boolean(petSurface || petPreview)
+    document.documentElement.classList.toggle('desktop-pet-document', petDocument)
+    return () => document.documentElement.classList.remove('desktop-pet-document')
+  }, [petPreview])
+
+  useEffect(() => {
+    if (!petPreview || desktop.isElectron) return
+    const update = (occluded: boolean) => setPetState({ active: true, occluded })
+    const blur = () => update(true)
+    const focus = () => update(false)
+    window.addEventListener('blur', blur)
+    window.addEventListener('focus', focus)
+    return () => { window.removeEventListener('blur', blur); window.removeEventListener('focus', focus) }
+  }, [petPreview])
+
+  const enterPet = async () => {
+    if (petBusy) return
+    setPetBusy(true)
+    setPetError('')
+    try {
+      window.dispatchEvent(new Event('neon-soul-before-view-change'))
+      if (usePersonaStore.getState().currentPersona.id !== 'nori') syncPersona('nori', true)
+      await desktop.save(persistedState())
+      const state = await desktop.enterPetMode()
+      setPetState(state)
+      if (!desktop.isElectron) setPetPreview(true)
+    } catch (error) {
+      console.error('Desktop pet mode failed:', error)
+      setPetError(error instanceof Error ? error.message : t('petModeError'))
+    } finally { setPetBusy(false) }
+  }
+
+  const exitPet = async () => {
+    try {
+      window.dispatchEvent(new Event('neon-soul-before-view-change'))
+      await desktop.save(persistedState())
+      await desktop.exitPetMode()
+      setPetPreview(false)
+      setPetState({ active: false, occluded: false })
+    } catch (error) {
+      console.error('Desktop pet exit failed:', error)
+    }
+  }
+
+  useEffect(() => desktop.onExportRequest(() => { void desktop.export(persistedState()) }), [])
 
   const exportMemory = async () => {
     try {
@@ -107,6 +200,16 @@ function App() {
     document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
   }, [locale])
 
+  if (!memoryReady) return null
+
+  if (petSurface || petPreview) {
+    return <Suspense fallback={null}><DesktopPet locale={locale} view={petSurface ?? 'preview'} occluded={petState.occluded} onExit={exitPet} /></Suspense>
+  }
+
+  if (desktop.isElectron && petState.active) {
+    return <main className="pet-mode-placeholder"><span>{t('petModeActive')}</span><button type="button" onClick={() => void exitPet()}>{t('returnNormalView')}</button></main>
+  }
+
   return (
     <main
       className="app-shell"
@@ -138,6 +241,13 @@ function App() {
             <Languages size={16} /> {t('switchLanguage')}
           </button>
           <button
+            className="pet-mode-button"
+            type="button"
+            onClick={() => void enterPet()}
+            disabled={petBusy}
+            title={t('enterPetMode')}
+          ><Monitor size={16} /> {t('petMode')}</button>
+          <button
             aria-label={t('settings')}
             className="topbar-icon"
             onClick={() => setIsSettingsOpen(true)}
@@ -160,6 +270,8 @@ function App() {
           </button>
         </div>
       </header>
+
+      {petError && <div className="pet-mode-error" role="alert">{petError}</div>}
 
       <div className="workspace">
         <aside className="sidebar">

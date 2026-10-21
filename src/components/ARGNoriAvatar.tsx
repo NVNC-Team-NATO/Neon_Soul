@@ -12,7 +12,12 @@ import { bindHeadPat } from '../live2d/bind-head-pat'
 import { appendedConstructReplies, ReplyMotionController, type ReplyMotionName } from '../live2d/reply-motions'
 import './ARGNoriAvatar.css'
 
-export function ARGNoriAvatar({ locale }: { locale: Locale }) {
+interface ARGNoriAvatarProps {
+  locale: Locale
+  presentation?: 'panel' | 'pet' | 'head'
+}
+
+export function ARGNoriAvatar({ locale, presentation = 'panel' }: ARGNoriAvatarProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const patRef = useRef<HTMLButtonElement>(null)
   const managerRef = useRef<ExpressionManager | null>(null)
@@ -32,6 +37,7 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
     let model: Live2DModel | null = null
     let removePat: (() => void) | undefined
     let visibility: (() => void) | undefined
+    let removePresentation: (() => void) | undefined
     const gesture = new HeadPat()
     const motions = new ReplyMotionController((next) => { if (!disposed) setMotion(next) })
     setMotion(null)
@@ -103,8 +109,8 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
       engine = Live2DEngine.create({ baseUrl: import.meta.env.BASE_URL, logging: 'error' })
       const session = engine.createSession({
         canvas,
-        render: { maxResolution: 1440, maxFps: 30 },
-        camera: { viewScale: 1.08, offsetY: -0.08 },
+        render: { maxResolution: presentation === 'head' ? 640 : 1440, maxFps: 30 },
+        camera: presentation === 'head' ? { viewScale: 1 } : { viewScale: 1.08, offsetY: -0.08 },
         input: { enableDrag: false, enableTap: false },
         plugins: [createPhysicsPlugin(), createHeadPatPlugin(gesture)],
       })
@@ -118,6 +124,50 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
       gesture.enabled = initialExpression !== 'Sleep'
       motions.attach(model)
       session.start()
+      if (presentation === 'head') {
+        let frame = 0
+        // Reframe the live hair/face and top ribbon, excluding the long side locks.
+        // The projection stays uniform; the container clips the rest of the model.
+        const focusHead = () => {
+          cancelAnimationFrame(frame)
+          session.updateCameraScale(1)
+          session.updateCameraOffsets(0, 0)
+          const previousFrames = session.framesRendered
+          const fit = () => {
+            if (disposed || !model) return
+            if (session.framesRendered <= previousFrames) {
+              frame = requestAnimationFrame(fit)
+              return
+            }
+            const bounds = model.getPartsBounds(['Part3', 'Part5'])
+            const rect = canvas.getBoundingClientRect()
+            if (!bounds || rect.width <= 0 || rect.height <= 0) return
+            const topLeft = model.modelToCanvasUV(bounds.left, bounds.top)
+            const bottomRight = model.modelToCanvasUV(bounds.right, bounds.bottom)
+            if (!topLeft || !bottomRight) return
+            const width = Math.abs(bottomRight.u - topLeft.u)
+            const height = Math.abs(bottomRight.v - topLeft.v)
+            if (![width, height].every((value) => Number.isFinite(value) && value > 0)) return
+            const core = model.model as (NonNullable<Live2DModel['model']> & { getCanvasWidth?(): number }) | null
+            const widthFit = (core?.getCanvasWidth?.() ?? 0) > 1 && rect.width < rect.height
+            const projectionX = widthFit ? 1 : rect.height / rect.width
+            const projectionY = widthFit ? rect.width / rect.height : 1
+            session.updateCameraOffsets(
+              -(topLeft.u + bottomRight.u - 1) / projectionX,
+              -(1 - topLeft.v - bottomRight.v) / projectionY,
+            )
+            session.updateCameraScale(Math.min(0.86 / width, 0.9 / height))
+          }
+          frame = requestAnimationFrame(fit)
+        }
+        const observer = new ResizeObserver(focusHead)
+        observer.observe(canvas)
+        focusHead()
+        removePresentation = () => {
+          observer.disconnect()
+          cancelAnimationFrame(frame)
+        }
+      }
       removePat = bindHeadPat(surface, canvas, model, gesture, () => {
         manager.headPat()
         setPats((count) => count + 1)
@@ -132,6 +182,7 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
       if (disposed) return
       console.error('ARGNori model failed to load:', error)
       removePat?.()
+      removePresentation?.()
       motions.dispose()
       engine?.dispose()
       model = null
@@ -144,6 +195,7 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
       manager.dispose()
       managerRef.current = null
       removePat?.()
+      removePresentation?.()
       reducedMotion.removeEventListener('change', reducedMotionChanged)
       surface.removeEventListener('pointerdown', patPointerStart, true)
       window.removeEventListener('pointerup', patPointerEnd)
@@ -157,15 +209,15 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
       model = null
       engine?.dispose()
     }
-  }, [attempt])
+  }, [attempt, presentation])
 
   const active = ARGNORI_EXPRESSIONS.find(({ name }) => name === expression.expression)!
   const label = chinese ? active.zh : active.en
 
   return (
-    <div className="argnori-avatar" data-model="argnori" data-status={status} data-expression={expression.expression} data-mode={expression.mode} data-motion={motion ?? 'idle'}>
+    <div className={`argnori-avatar argnori-avatar--${presentation}`} data-presentation={presentation} data-model="argnori" data-status={status} data-expression={expression.expression} data-mode={expression.mode} data-motion={motion ?? 'idle'}>
       <div className="argnori-stage">
-        <div className="argnori-halo" aria-hidden="true" />
+        {presentation === 'panel' && <div className="argnori-halo" aria-hidden="true" />}
         <canvas ref={canvasRef} aria-label={chinese ? 'Nori 动态角色' : 'Nori animated character'} role="img" />
         <button
           aria-label={chinese ? '摸摸 Nori 的头' : "Pat Nori's head"}
@@ -176,7 +228,7 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
           type="button"
         />
         {pats > 0 && <span className="argnori-pat-burst" key={pats} aria-hidden="true">♡ ✧ ♡</span>}
-        <span className="argnori-model-badge">Nori <span>LIVE2D</span></span>
+        {presentation === 'panel' && <span className="argnori-model-badge">Nori <span>LIVE2D</span></span>}
         {status !== 'ready' && (
           <div className="argnori-loading" role={status === 'error' ? 'alert' : 'status'}>
             <span>{status === 'error'
@@ -186,7 +238,7 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
           </div>
         )}
       </div>
-      <div className="argnori-controls">
+      {presentation === 'panel' && <><div className="argnori-controls">
         <label>
           <span>{chinese ? '表情' : 'Expression'}</span>
           <select
@@ -213,7 +265,7 @@ export function ARGNoriAvatar({ locale }: { locale: Locale }) {
           ? chinese ? '睡着了，换个表情再摸摸她吧' : 'Sleeping — choose another expression to pat her'
           : chinese ? '按住头部左右摸一摸' : 'Hold and stroke across her head'}</span>
         <span className="argnori-expression-label" aria-live="polite">{label}{pats > 0 ? ` · ♡ ${pats}` : ''}</span>
-      </div>
+      </div></>}
     </div>
   )
 }

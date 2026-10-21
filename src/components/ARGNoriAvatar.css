@@ -4,7 +4,7 @@
 .argnori-halo { position: absolute; inset: 14% 5%; border-radius: 50%; background: radial-gradient(ellipse, #b2f0df14, transparent 68%); pointer-events: none; }
 .argnori-model-badge { position: absolute; right: 9px; bottom: 8px; color: #bcdfd9; font: 9px "DM Mono", monospace; pointer-events: none; }
 .argnori-model-badge span { margin-left: 5px; color: #719f99; font-size: 7px; letter-spacing: .12em; }
-.argnori-pat-surface { position: absolute; z-index: 2; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.argnori-pat-surface { position: absolute; z-index: 2; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-app-region: no-drag; }
 .argnori-pat-surface:hover { background: #b2f0df08; }
 .argnori-pat-surface[data-patting="true"] { cursor: grabbing; box-shadow: 0 0 18px #b2f0df22; }
 .argnori-pat-surface:focus-visible { outline: 1px dashed #b2f0df; outline-offset: 4px; }
@@ -24,3 +24,15 @@
 @keyframes argnori-pat { from { opacity: 1; transform: translate(-50%, 0) scale(.7); } to { opacity: 0; transform: translate(-50%, -55px) scale(1.25); } }
 @media (max-width: 1100px) { .construct-content.construct-content-argnori { grid-template-columns: minmax(0, 1fr); } .construct-content-argnori .avatar-wrap { width: 100%; max-width: 360px; justify-self: center; } .argnori-stage { height: 380px; } }
 @media (prefers-reduced-motion: reduce) { .argnori-pat-burst { display: none; } }
+.argnori-avatar--pet,
+.argnori-avatar--head { display: block; width: 100%; height: 100%; min-height: 0; gap: 0; }
+.argnori-avatar--pet .argnori-stage,
+.argnori-avatar--head .argnori-stage { width: 100%; height: 100%; min-height: 0; border: 0; background: transparent; }
+.argnori-avatar--pet .argnori-stage,
+.argnori-avatar--pet canvas { -webkit-app-region: drag; }
+.argnori-avatar--head .argnori-stage { -webkit-app-region: no-drag; }
+.argnori-avatar--pet .argnori-loading,
+.argnori-avatar--head .argnori-loading { padding: 8px; background: transparent; font-size: 11px; text-shadow: 0 1px 4px #101d24; -webkit-app-region: no-drag; }
+.argnori-avatar--pet .argnori-pat-burst,
+.argnori-avatar--head .argnori-pat-burst { top: 12%; }
+.argnori-avatar--head .argnori-pat-burst { font-size: 15px; }

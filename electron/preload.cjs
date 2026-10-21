@@ -1,5 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+function subscribe(channel, callback) {
+  const listener = (_event, ...values) => callback(...values)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
+}
+
 contextBridge.exposeInMainWorld('neonSoulDesktop', {
   isElectron: true,
   loadState: () => ipcRenderer.invoke('memory:load'),
@@ -16,5 +22,11 @@ contextBridge.exposeInMainWorld('neonSoulDesktop', {
   writeWorkspaceFile: (relativePath, content, append = false) => ipcRenderer.invoke('workspace:write-file', { relativePath, content, append }),
   runWorkspaceCommand: (command) => ipcRenderer.invoke('workspace:run-command', command),
   notify: (title, body) => ipcRenderer.invoke('notification:show', { title, body }),
-  onExportRequest: (callback) => ipcRenderer.on('memory:export-request', callback),
+  enterPetMode: () => ipcRenderer.invoke('pet:enter'),
+  exitPetMode: () => ipcRenderer.invoke('pet:exit'),
+  getPetState: () => ipcRenderer.invoke('pet:get-state'),
+  setPetMousePassthrough: (ignore) => ipcRenderer.invoke('pet:set-mouse-passthrough', ignore),
+  onPetStateChanged: (callback) => subscribe('pet:state', callback),
+  onMemoryUpdated: (callback) => subscribe('memory:updated', callback),
+  onExportRequest: (callback) => subscribe('memory:export-request', callback),
 })

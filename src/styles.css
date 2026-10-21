@@ -56,6 +56,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 1px
 .clock-readout span { margin-left: 9px; color: #d5dbd4; }
 .topbar-icon, .icon-button { display: grid; width: 30px; height: 30px; place-items: center; color: #818b85; border: 1px solid transparent; background: transparent; cursor: pointer; }
 .topbar-icon:hover, .icon-button:hover { color: var(--accent); border-color: var(--line); }
+.pet-mode-button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px; white-space: nowrap; color: var(--accent); border: 1px solid rgba(var(--accent-rgb), .24); background: rgba(var(--accent-rgb), .045); font-size: 11px; cursor: pointer; }
+.pet-mode-button:disabled { opacity: .5; cursor: wait; }
+.pet-mode-placeholder { display: grid; min-height: 100vh; align-content: center; justify-items: center; gap: 18px; color: #b6c6bd; background: #090d0b; }
+.pet-mode-placeholder button { padding: 10px 18px; color: var(--accent); border: 1px solid var(--line); background: #172019; cursor: pointer; }
+.pet-mode-error { padding: 10px 20px; color: #ffb5a6; border-bottom: 1px solid #ff8d7a33; background: #251714; font-size: 12px; }
+@media (max-width: 620px) { .pet-mode-button { gap: 4px; padding: 7px 6px; font-size: 9px; } }
 
 .workspace { position: relative; z-index: 1; display: grid; min-height: calc(100vh - 69px); grid-template-columns: 225px minmax(0, 1fr); }
 .sidebar { display: flex; min-height: calc(100vh - 69px); flex-direction: column; padding: 29px 16px 16px; border-right: 1px solid var(--line); background: rgba(10, 12, 14, 0.48); }

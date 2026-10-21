@@ -118,6 +118,12 @@ function restoreAffinities(personas: Persona[], state?: PersistedMemoryState): R
   }))
 }
 
+/** Persisted personas and messages contain scalar fields; optional undefined values vanish in JSON. */
+function samePersistedFields(left: Persona | TerminalMessage, right: Persona | TerminalMessage): boolean {
+  const fields = new Set([...Object.keys(left), ...Object.keys(right)])
+  return [...fields].every((field) => Object.is(Reflect.get(left, field), Reflect.get(right, field)))
+}
+
 const makeMessage = (
   sender: TerminalMessage['sender'],
   content: string,
@@ -149,6 +155,7 @@ interface PersonaStore {
   addMessage: (sender: TerminalMessage['sender'], content: string, expression?: string) => void
   completeReply: (personaId: string, turnId: string, content: string, expression: string | undefined, affinityDelta: number, motion?: string) => void
   buildSystemPrompt: () => string
+  applyLiveState: (state: PersistedMemoryState) => void
   replacePersistedState: (state: PersistedMemoryState) => void
 }
 
@@ -280,6 +287,31 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
     return currentPersona.id === noriPersona.id
       ? `${prompt}\n\n${NORI_EMBODIMENT_PROTOCOL}\n\n${ARGNORI_EXPRESSION_PROTOCOL}`
       : prompt
+  },
+  applyLiveState: (state) => {
+    const current = get()
+    const personas = ensureNoriPersona(state.personas.length > 0 ? state.personas : seedPersonas)
+    const currentPersonaId = state.currentPersonaId === 'argnori' ? noriPersona.id : state.currentPersonaId
+    const persona = personas.find((candidate) => candidate.id === currentPersonaId) ?? personas[0]
+    const samePersonas = personas.length === current.personas.length &&
+      personas.every((candidate, index) => samePersistedFields(candidate, current.personas[index])) &&
+      samePersistedFields(persona, current.currentPersona)
+    const appendedHistory = state.messages.length >= current.messages.length &&
+      current.messages.every((message, index) => samePersistedFields(message, state.messages[index]))
+    if (!samePersonas || !appendedHistory) {
+      current.replacePersistedState(state)
+      return
+    }
+    const completedTurnIds = new Set(current.completedTurnIds)
+    for (const { turnId } of state.messages) {
+      if (typeof turnId === 'string' && turnId.trim()) completedTurnIds.add(turnId)
+    }
+    set({
+      messages: state.messages,
+      affinities: restoreAffinities(personas, state),
+      systemLogs: state.systemLogs,
+      completedTurnIds: completedTurnIds.size === current.completedTurnIds.size ? current.completedTurnIds : completedTurnIds,
+    })
   },
   replacePersistedState: (state) => {
     const personas = ensureNoriPersona(state.personas.length > 0 ? state.personas : seedPersonas)
