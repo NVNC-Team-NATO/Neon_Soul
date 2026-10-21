@@ -34,6 +34,8 @@ function App() {
   const personas = usePersonaStore((state) => state.personas)
   const currentPersona = usePersonaStore((state) => state.currentPersona)
   const affinity = usePersonaStore((state) => state.affinities[state.currentPersona.id] ?? 0)
+  const normalized = Math.max(0, Math.min(100, Number.isFinite(affinity) ? Math.floor(affinity) : 0))
+  const lewdness = Math.round(normalized * normalized / 100)
   const themeConfig = usePersonaStore((state) => state.themeConfig)
   const systemLogs = usePersonaStore((state) => state.systemLogs)
   const syncPersona = usePersonaStore((state) => state.syncPersona)
@@ -247,6 +249,25 @@ function App() {
                         <span>{t('affinityHint')}</span>
                       </div>
                     </div>
+                    {currentPersona.id === 'nori' && (
+                      <div className="lewdness-readout" title={t('lewdnessHint')}>
+                        <div className="lewdness-heading">
+                          <span>{t('lewdness')}</span>
+                          <strong>{lewdness}<small>%</small></strong>
+                        </div>
+                        <div
+                          className="lewdness-track"
+                          role="progressbar"
+                          aria-label={t('lewdness')}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={lewdness}
+                          aria-valuetext={`${lewdness}% · ${t('lewdnessHint')}`}
+                        >
+                          <span style={{ width: `${lewdness}%` }} />
+                        </div>
+                      </div>
+                    )}
                     <div className="construct-stats">
                       <span><i>{t('visualProfile')}</i><b>{themeLabel(locale, currentPersona.theme)}</b></span>
                       <span><i>{t('memoryState')}</i><b>{t('unsealed')}</b></span>

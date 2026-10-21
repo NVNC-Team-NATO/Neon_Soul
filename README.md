@@ -38,6 +38,9 @@ us know. Thank you.
 - **Head pats:** hold the head and stroke left/right for about a second. You can
   also focus the head with Tab and hold Space. Her head follows the gesture and
   she briefly looks happy. Sleeping disables head pats until she wakes.
+- **Lewdness bar:** a compact display exclusive to Nori, starting at 0%. It follows
+  her saved neural synchronization with `round(synchronization² / 100)` and adds
+  no separate score or chat instructions.
 - **Existing vaults:** Nori is added automatically when older saved vaults
   are loaded or imported.
 
