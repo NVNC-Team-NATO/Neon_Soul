@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const app = express();
 let configPath = resolve(process.env.NEON_SOUL_CONFIG_PATH ?? resolve(process.cwd(), '.env'));
 dotenv.config({ path: configPath });
-let model = process.env.DEEPSEEK_MODEL ?? 'deepseek-chat';
+let model = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-flash';
 let apiKey = process.env.DEEPSEEK_API_KEY;
 const digitalConstructHeader = 'You are a digital construct living in a cyberpunk terminal. Your visual representation is a hologram.';
 const agentInstructions = `
@@ -251,14 +251,18 @@ app.post('/api/settings/deepseek', async (request, response, next) => {
         response.status(400).json({ error: 'The DeepSeek settings payload is invalid.' });
         return;
     }
+    if (body.model !== undefined && typeof body.model !== 'string') {
+        response.status(400).json({ error: 'The model name must be a string.' });
+        return;
+    }
     const newApiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
     const newModel = typeof body.model === 'string' ? body.model.trim() : model;
     if (body.apiKey !== undefined && (newApiKey.length > 500 || /[\r\n]/.test(newApiKey))) {
         response.status(400).json({ error: 'The API key is invalid.' });
         return;
     }
-    if (!/^[a-zA-Z0-9._:-]{1,80}$/.test(newModel)) {
-        response.status(400).json({ error: 'Model names may only contain letters, numbers, dots, underscores, colons, and hyphens.' });
+    if (!newModel || newModel.length > 200 || /\s/.test(newModel)) {
+        response.status(400).json({ error: 'Enter a model name of at most 200 characters without whitespace.' });
         return;
     }
     const resolvedApiKey = newApiKey || apiKey;
@@ -339,6 +343,11 @@ app.post('/api/chat', async (request, response, next) => {
     try {
         const completion = await createDeepSeekClient().chat.completions.create({
             model,
+            // This agent preserves final prose/tool results, not provider reasoning state.
+            // These models default to thinking, which requires that extra history on tool rounds.
+            ...(model === 'deepseek-flash' || model === 'deepseek-v4-pro'
+                ? { thinking: { type: 'disabled' } }
+                : {}),
             messages: [
                 { role: 'system', content: `${systemPrompt}${agentInstructions}${localeHint}${workspaceHint}` },
                 ...messages,

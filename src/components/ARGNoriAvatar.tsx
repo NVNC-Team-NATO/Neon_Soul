@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Hand, RotateCcw } from 'lucide-react'
+import { Hand, Minus, Plus, RotateCcw } from 'lucide-react'
 import type { Locale } from '../i18n'
 import { usePersonaStore } from '../store/usePersonaStore'
 import { Live2DEngine, createPhysicsPlugin, type Live2DModel } from '../live2d/engine.js'
@@ -22,12 +22,23 @@ export function ARGNoriAvatar({ locale, presentation = 'panel' }: ARGNoriAvatarP
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const patRef = useRef<HTMLButtonElement>(null)
   const managerRef = useRef<NoriExpressionRuntime | null>(null)
+  const zoomCameraRef = useRef<((percent: number) => void) | null>(null)
+  const zoomRef = useRef(100)
+  const panRef = useRef({ x: 0, y: 0 })
   const [attempt, setAttempt] = useState(0)
+  const [zoom, setZoom] = useState(100)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [expression, setExpression] = useState<ExpressionSnapshot>({ expression: '00_Default', mode: 'automatic' })
   const [pats, setPats] = useState(0)
   const [motion, setMotion] = useState<ReplyMotionName | null>(null)
   const chinese = locale === 'zh'
+
+  useEffect(() => {
+    zoomRef.current = zoom
+    panRef.current = pan
+    zoomCameraRef.current?.(zoom)
+  }, [zoom, pan])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -39,6 +50,7 @@ export function ARGNoriAvatar({ locale, presentation = 'panel' }: ARGNoriAvatarP
     let removePat: (() => void) | undefined
     let visibility: (() => void) | undefined
     let removePresentation: (() => void) | undefined
+    let removePan: (() => void) | undefined
     const gesture = new HeadPat()
     const motions = new ReplyMotionController((next) => { if (!disposed) setMotion(next) })
     setMotion(null)
@@ -118,11 +130,73 @@ export function ARGNoriAvatar({ locale, presentation = 'panel' }: ARGNoriAvatarP
         input: { enableDrag: false, enableTap: false },
         plugins: [createPhysicsPlugin(), createHeadPatPlugin(gesture)],
       })
+      if (presentation === 'panel') {
+        zoomCameraRef.current = (percent) => {
+          const scale = percent / 100
+          // Camera offsets are scaled too: anchor in transformed model coordinates.
+          const headTop = model?.getPartsBounds(['Part3', 'Part5'])?.top ?? 0.88
+          const matrix = (model as (Live2DModel & { getModelMatrix(): { transformY(y: number): number } }) | null)?.getModelMatrix()
+          const anchor = matrix?.transformY(headTop) ?? headTop
+          session.updateCameraScale(1.08 * scale)
+          session.updateCameraOffsets(panRef.current.x, (anchor - 0.08) / scale - anchor + panRef.current.y)
+        }
+        zoomCameraRef.current(zoomRef.current)
+        let dragging: { id: number; x: number; y: number; panX: number; panY: number } | null = null
+        const stopPan = () => {
+          const pointer = dragging?.id
+          dragging = null
+          delete canvas.dataset.panning
+          if (pointer !== undefined && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer)
+        }
+        const startPan = (event: PointerEvent) => {
+          if (!model || disposed || event.button !== 0 || dragging || zoomRef.current <= 100) return
+          dragging = { id: event.pointerId, x: event.clientX, y: event.clientY, panX: panRef.current.x, panY: panRef.current.y }
+          canvas.dataset.panning = 'true'
+          try { canvas.setPointerCapture(event.pointerId) } catch { /* Window listeners also handle canceled capture. */ }
+          event.preventDefault()
+        }
+        const movePan = (event: PointerEvent) => {
+          if (!dragging || event.pointerId !== dragging.id) return
+          if ((event.buttons & 1) === 0) { stopPan(); return }
+          const bounds = canvas.getBoundingClientRect()
+          const core = model?.model as (NonNullable<Live2DModel['model']> & { getCanvasWidth?(): number }) | null
+          const widthFit = (core?.getCanvasWidth?.() ?? 0) > 1 && bounds.width < bounds.height
+          const extent = widthFit ? bounds.width : bounds.height
+          if (extent <= 0) return
+          const units = 2 / (extent * 1.08 * zoomRef.current / 100)
+          const limit = (value: number) => Math.max(-1, Math.min(1, value))
+          const next = {
+            x: limit(dragging.panX + (event.clientX - dragging.x) * units),
+            y: limit(dragging.panY - (event.clientY - dragging.y) * units),
+          }
+          panRef.current = next
+          setPan(next)
+          zoomCameraRef.current?.(zoomRef.current)
+          event.preventDefault()
+        }
+        const endPan = (event: PointerEvent) => { if (event.pointerId === dragging?.id) stopPan() }
+        canvas.addEventListener('pointerdown', startPan)
+        canvas.addEventListener('lostpointercapture', endPan)
+        window.addEventListener('pointermove', movePan)
+        window.addEventListener('pointerup', endPan)
+        window.addEventListener('pointercancel', endPan)
+        window.addEventListener('blur', stopPan)
+        removePan = () => {
+          stopPan()
+          canvas.removeEventListener('pointerdown', startPan)
+          canvas.removeEventListener('lostpointercapture', endPan)
+          window.removeEventListener('pointermove', movePan)
+          window.removeEventListener('pointerup', endPan)
+          window.removeEventListener('pointercancel', endPan)
+          window.removeEventListener('blur', stopPan)
+        }
+      }
       model = await session.loadModel({
         dir: `${import.meta.env.BASE_URL}ARGNori_web/`,
         modelJson: 'ARGNori.model3.json',
       })
       if (disposed) return
+      zoomCameraRef.current?.(zoomRef.current)
       const initialExpression = manager.snapshot().expression
       model.setExpression(initialExpression)
       gesture.enabled = initialExpression !== 'Sleep'
@@ -187,6 +261,8 @@ export function ARGNoriAvatar({ locale, presentation = 'panel' }: ARGNoriAvatarP
       console.error('ARGNori model failed to load:', error)
       removePat?.()
       removePresentation?.()
+      removePan?.()
+      zoomCameraRef.current = null
       motions.dispose()
       engine?.dispose()
       model = null
@@ -198,8 +274,10 @@ export function ARGNoriAvatar({ locale, presentation = 'panel' }: ARGNoriAvatarP
       motions.dispose()
       unsubscribeExpression()
       managerRef.current = null
+      zoomCameraRef.current = null
       removePat?.()
       removePresentation?.()
+      removePan?.()
       reducedMotion.removeEventListener('change', reducedMotionChanged)
       surface.removeEventListener('pointerdown', patPointerStart, true)
       window.removeEventListener('pointerup', patPointerEnd)
@@ -219,7 +297,7 @@ export function ARGNoriAvatar({ locale, presentation = 'panel' }: ARGNoriAvatarP
   const label = chinese ? active.zh : active.en
 
   return (
-    <div className={`argnori-avatar argnori-avatar--${presentation}`} data-presentation={presentation} data-model="argnori" data-status={status} data-expression={expression.expression} data-mode={expression.mode} data-motion={motion ?? 'idle'}>
+    <div className={`argnori-avatar argnori-avatar--${presentation}`} data-presentation={presentation} data-model="argnori" data-status={status} data-expression={expression.expression} data-mode={expression.mode} data-motion={motion ?? 'idle'} data-zoom={presentation === 'panel' ? zoom : undefined} data-pan-enabled={presentation === 'panel' && zoom > 100} data-pan-x={presentation === 'panel' ? pan.x : undefined} data-pan-y={presentation === 'panel' ? pan.y : undefined}>
       <div className="argnori-stage">
         {presentation === 'panel' && <div className="argnori-halo" aria-hidden="true" />}
         <canvas ref={canvasRef} aria-label={chinese ? 'Nori 动态角色' : 'Nori animated character'} role="img" />
@@ -262,12 +340,36 @@ export function ARGNoriAvatar({ locale, presentation = 'panel' }: ARGNoriAvatarP
           title={chinese ? '恢复自动表情' : 'Reset to automatic expression'}
           type="button"
         ><RotateCcw size={14} /></button>
+        <div className="argnori-zoom" role="group" aria-label={chinese ? '模型缩放' : 'Model zoom'}>
+          <button
+            aria-label={chinese ? '缩小模型' : 'Zoom model out'}
+            title={chinese ? '缩小模型' : 'Zoom model out'}
+            disabled={status !== 'ready' || zoom <= 100}
+            onClick={() => setZoom((current) => Math.max(100, current - 10))}
+            type="button"
+          ><Minus size={14} /></button>
+          <output aria-label={chinese ? '模型缩放比例' : 'Model zoom level'} aria-live="polite">{zoom}%</output>
+          <button
+            aria-label={chinese ? '放大模型' : 'Zoom model in'}
+            title={chinese ? '放大模型' : 'Zoom model in'}
+            disabled={status !== 'ready' || zoom >= 200}
+            onClick={() => setZoom((current) => Math.min(200, current + 10))}
+            type="button"
+          ><Plus size={14} /></button>
+          <button
+            aria-label={chinese ? '重置模型缩放' : 'Reset model zoom'}
+            title={chinese ? '重置为 100%' : 'Reset to 100%'}
+            disabled={status !== 'ready' || (zoom === 100 && pan.x === 0 && pan.y === 0)}
+            onClick={() => { setZoom(100); setPan({ x: 0, y: 0 }) }}
+            type="button"
+          ><RotateCcw size={13} /></button>
+        </div>
       </div>
       <div className="argnori-interaction-hint">
         <Hand size={12} aria-hidden="true" />
         <span>{expression.expression === 'Sleep'
           ? chinese ? '睡着了，换个表情再摸摸她吧' : 'Sleeping — choose another expression to pat her'
-          : chinese ? '按住头部左右摸一摸' : 'Hold and stroke across her head'}</span>
+          : chinese ? '放大后拖动身体调整位置；头部可摸摸' : 'Zoom in, then drag her body to reposition; stroke her head to pat'}</span>
         <span className="argnori-expression-label" aria-live="polite">{label}{pats > 0 ? ` · ♡ ${pats}` : ''}</span>
       </div></>}
     </div>

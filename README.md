@@ -40,9 +40,13 @@ us know. Thank you.
 - **Head pats:** hold the head and stroke left/right for about a second. You can
   also focus the head with Tab and hold Space. Her head follows the gesture and
   she briefly looks happy. Sleeping disables head pats until she wakes.
+- **Model zoom:** use the minus/plus buttons beside the expression controls to
+  enlarge Nori from 100% to 200%. Drag the enlarged model's body or canvas to
+  adjust its position; the head remains available for pats. Reset restores the
+  original size and position with one click.
 - **Lewdness bar:** a compact display exclusive to Nori, starting at 0%. It follows
-  her saved neural synchronization with `round(synchronization² / 100)` and adds
-  no separate score or chat instructions.
+  her saved neural synchronization directly, so even the first earned point is
+  visible. It adds no separate score or chat instructions.
 - **Existing vaults:** Nori is added automatically when older saved vaults
   are loaded or imported.
 
@@ -122,11 +126,20 @@ app.
 
 ## Persona memories
 
+The normal desktop view keeps the model on the left and chat on the right.
+Only the transcript scrolls; the model and message input stay visible. System
+status and logs are available in a collapsible panel. Narrow windows use
+Character/Chat tabs.
+
+Each persona keeps a separate saved conversation. Switching away and back,
+clicking the current persona, or restarting the app preserves it. The header
+shows whether local memory is ready, saving, saved, or has encountered an error.
+
 Use **Inject new memory** to paste a character prompt. Optional `name:` and `visual_theme:` labels help identify the persona and adapt the terminal palette (`cyberpunk`, `fantasy`, or `horror`). The prompt can include an image to project as a holographic portrait. Persona state and chat messages are saved locally in the desktop app. Use the import/export controls in the top bar to move a memory vault as JSON. Browser development falls back to `localStorage`. The persona injector uses the native Electron image picker on desktop; the app also exposes native local folder and audio file pickers for future ambient-media features.
 
 ## DeepSeek chat and persona agent
 
-The chat uses the DeepSeek OpenAI-compatible API (`https://api.deepseek.com`, default model `deepseek-chat`). Enter or change the key from the gear/settings button in the top bar. The desktop app saves it in Electron's per-user data directory; the standalone server uses its local ignored configuration file. The key is never returned to the browser. The API server exposes `/api/health`, `/api/chat`, and local-only settings routes, and Vite proxies those routes during development.
+The chat uses the DeepSeek OpenAI-compatible API (`https://api.deepseek.com`, default model `deepseek-flash`). Open the gear/settings button to choose DeepSeek Flash, DeepSeek V4 Pro, or a custom model identifier, then save. Existing custom and legacy model settings are preserved. The two current presets use non-thinking mode to keep tool continuations compatible. Enter or change the key in the same settings panel. The desktop app saves it in Electron's per-user data directory; the standalone server uses its local ignored configuration file. The key is never returned to the browser. The API server exposes `/api/health`, `/api/chat`, and local-only settings routes, and Vite proxies those routes during development.
 
 The persona agent can inspect the active character's neural synchronization, list contained personas, and switch the active persona when explicitly asked. These local persona actions are executed in the browser against the Zustand store. The active persona prompt is combined with the required digital-construct instruction before it reaches DeepSeek.
 

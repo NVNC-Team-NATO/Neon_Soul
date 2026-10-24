@@ -1,6 +1,8 @@
 .argnori-avatar { display: grid; gap: 10px; width: 100%; min-width: 0; }
 .argnori-stage { position: relative; width: 100%; height: clamp(290px, 28vw, 410px); overflow: hidden; isolation: isolate; border: 1px solid rgba(166, 237, 226, .16); background: radial-gradient(ellipse at 50% 40%, #1b343b 0, #101d24 48%, #0a1319 100%); }
 .argnori-stage canvas { position: relative; display: block; width: 100%; height: 100%; }
+.argnori-avatar--panel[data-pan-enabled="true"] canvas { cursor: grab; touch-action: none; }
+.argnori-avatar--panel canvas[data-panning="true"] { cursor: grabbing; }
 .argnori-halo { position: absolute; inset: 14% 5%; border-radius: 50%; background: radial-gradient(ellipse, #b2f0df14, transparent 68%); pointer-events: none; }
 .argnori-model-badge { position: absolute; right: 9px; bottom: 8px; color: #bcdfd9; font: 9px "DM Mono", monospace; pointer-events: none; }
 .argnori-model-badge span { margin-left: 5px; color: #719f99; font-size: 7px; letter-spacing: .12em; }
@@ -11,12 +13,16 @@
 .argnori-pat-surface:disabled { cursor: default; }
 .argnori-loading { position: absolute; z-index: 3; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; color: #b0d0ca; background: #0b161bee; font-size: 12px; text-align: center; }
 .argnori-loading button { padding: 7px 15px; color: #b2f0df; border: 1px solid #b2f0df55; background: #b2f0df0c; cursor: pointer; }
-.argnori-controls { display: flex; align-items: center; gap: 7px; }
-.argnori-controls label { display: flex; min-width: 0; flex: 1; align-items: center; gap: 9px; color: #a9bfb6; font-size: 11px; }
+.argnori-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.argnori-controls label { display: flex; min-width: 0; flex: 1 1 140px; align-items: center; gap: 9px; color: #a9bfb6; font-size: 11px; }
 .argnori-controls label > span { flex: 0 0 auto; }
 .argnori-controls select { width: 100%; min-width: 0; height: 31px; padding: 4px 6px; color: #cce2db; border: 1px solid #b2f0df26; border-radius: 0; background: #101b1d; font: inherit; cursor: pointer; }
 .argnori-controls select:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .argnori-controls > button { display: grid; width: 31px; height: 31px; place-items: center; color: #b2d1c6; border: 1px solid #b2f0df26; background: #101b1d; cursor: pointer; }
+.argnori-zoom { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; margin-left: auto; }
+.argnori-zoom button { display: grid; width: 28px; height: 31px; padding: 0; place-items: center; color: #b2d1c6; border: 1px solid #b2f0df26; background: #101b1d; cursor: pointer; }
+.argnori-zoom button:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.argnori-zoom output { min-width: 43px; color: #cce2db; font: 11px "DM Mono", monospace; text-align: center; }
 .argnori-controls :disabled { opacity: .5; cursor: wait; }
 .argnori-interaction-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; color: #88a49a; font-size: 10px; line-height: 1.6; }
 .argnori-expression-label { margin-left: auto; color: #b5d7ca; }

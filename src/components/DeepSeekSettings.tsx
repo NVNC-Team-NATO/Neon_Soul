@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { AlertCircle, Check, Eye, EyeOff, KeyRound, LoaderCircle, Save, ShieldCheck, X } from 'lucide-react'
 import { translate, type Locale } from '../i18n'
+import './DeepSeekSettings.css'
 
 interface DeepSeekSettingsProps {
   locale: Locale
@@ -8,6 +9,12 @@ interface DeepSeekSettingsProps {
 }
 
 type RequestState = 'idle' | 'loading' | 'saving' | 'testing' | 'saved' | 'connected' | 'error'
+const MODEL_PRESETS = [
+  { id: 'deepseek-flash', label: 'DeepSeek Flash' },
+  { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
+] as const
+
+const modelChoice = (model: string) => MODEL_PRESETS.some(({ id }) => id === model) ? model : 'custom'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -25,7 +32,9 @@ async function readApiError(response: Response, fallback: string): Promise<strin
 
 export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
   const [apiKey, setApiKey] = useState('')
-  const [model, setModel] = useState('deepseek-chat')
+  const [model, setModel] = useState('deepseek-flash')
+  const [selectedModel, setSelectedModel] = useState('deepseek-flash')
+  const [savedModel, setSavedModel] = useState('deepseek-flash')
   const [configured, setConfigured] = useState(false)
   const [showApiKey, setShowApiKey] = useState(false)
   const [requestState, setRequestState] = useState<RequestState>('loading')
@@ -44,6 +53,8 @@ export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
         if (!active) return
         setConfigured(result.configured)
         setModel(result.model)
+        setSelectedModel(modelChoice(result.model))
+        setSavedModel(result.model)
         setRequestState('idle')
       })
       .catch((error: unknown) => {
@@ -74,6 +85,8 @@ export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
       }
       setConfigured(result.configured)
       setModel(result.model)
+      setSelectedModel(modelChoice(result.model))
+      setSavedModel(result.model)
       setApiKey('')
       setRequestState('saved')
       window.dispatchEvent(new CustomEvent('neon-soul-config-updated'))
@@ -94,6 +107,8 @@ export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
         throw new Error(t('connectionTestError'))
       }
       setModel(result.model)
+      setSelectedModel(modelChoice(result.model))
+      setSavedModel(result.model)
       setRequestState('connected')
     } catch (error) {
       setRequestState('error')
@@ -155,15 +170,38 @@ export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
             </div>
             {configured && <span className="field-hint">{t('apiKeyConfigured')}</span>}
             <label htmlFor="deepseek-model">{t('apiModelLabel')}</label>
-            <input
-              autoComplete="off"
+            <select
+              className="deepseek-model-select"
+              disabled={isBusy}
               id="deepseek-model"
-              maxLength={80}
-              onChange={(event) => setModel(event.target.value)}
-              placeholder="deepseek-chat"
-              required
-              value={model}
-            />
+              onChange={(event) => {
+                const next = event.target.value
+                setSelectedModel(next)
+                if (next !== 'custom') setModel(next)
+                setRequestState('idle')
+                setErrorMessage('')
+              }}
+              value={selectedModel}
+            >
+              {MODEL_PRESETS.map(({ id, label }) => <option key={id} value={id}>{label} · {id}</option>)}
+              <option value="custom">{locale === 'zh' ? '自定义模型…' : 'Custom model…'}</option>
+            </select>
+            {selectedModel === 'custom' && <>
+              <label htmlFor="deepseek-custom-model">{locale === 'zh' ? '自定义模型名' : 'Custom model ID'}</label>
+              <input
+                autoComplete="off"
+                disabled={isBusy}
+                id="deepseek-custom-model"
+                maxLength={200}
+                onChange={(event) => { setModel(event.target.value); setRequestState('idle'); setErrorMessage('') }}
+                placeholder="provider/model-name"
+                required
+                value={model}
+              />
+            </>}
+            <span className="field-hint">{locale === 'zh'
+              ? '保存后用于后续回复；自定义模型名会原样保留。请先保存，再测试连接。'
+              : 'Save to use this model for subsequent replies. Custom model IDs are preserved. Save before testing.'}</span>
           </div>
           <div className="settings-local-notice"><ShieldCheck size={15} /> {t('localOnlyNotice')}</div>
           {(statusMessage || requestState === 'saved' || requestState === 'connected') && (
@@ -175,7 +213,7 @@ export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
           <div className="modal-actions settings-actions">
             <button
               className="secondary-button"
-              disabled={isBusy || !configured}
+              disabled={isBusy || !configured || model.trim() !== savedModel}
               onClick={testConnection}
               type="button"
             >

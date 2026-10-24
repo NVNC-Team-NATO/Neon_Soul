@@ -184,19 +184,20 @@ async function runLocalTool(
 }
 
 function displayMessage(message: TerminalMessage, locale: Locale, currentName: string): string {
-  if (locale === 'en') return message.content
+  const content = message.sender === 'construct' ? parseCompanionReply(message.content).content : message.content
+  if (locale === 'en') return content
   const labels = {
     'Signal acquired. I was starting to think the whole city forgot how to listen.': 'initialGreeting',
     'Tell me what you came here carrying, operator.': 'initialQuestion',
     'New memory detected. Give me a second to find the edges.': 'importedGreeting',
   } as const
-  if (message.content in labels) {
-    return translate(locale, labels[message.content as keyof typeof labels])
+  if (content in labels) {
+    return translate(locale, labels[content as keyof typeof labels])
   }
-  if (message.content.startsWith('Protocol overwritten. ') && message.content.endsWith(' is back on the line.')) {
+  if (content.startsWith('Protocol overwritten. ') && content.endsWith(' is back on the line.')) {
     return `${translate(locale, 'overwritePrefix')}${currentName}${translate(locale, 'overwriteSuffix')}`
   }
-  return message.content
+  return content
 }
 
 function requestedWorkspaceDirectory(message: string): string | null {
@@ -226,7 +227,8 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
   const [agentState, setAgentState] = useState<'checking' | 'ready' | 'missing' | 'offline'>('checking')
   const [errorMessage, setErrorMessage] = useState('')
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null)
-  const messageEndRef = useRef<HTMLDivElement>(null)
+  const conversationRef = useRef<HTMLDivElement>(null)
+  const nearBottomRef = useRef(true)
   const sendingRef = useRef(false)
   const activeRequestRef = useRef<ActiveRequest | null>(null)
   const messages = usePersonaStore((state) => state.messages)
@@ -311,8 +313,15 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
   }
 
   useEffect(() => {
-    messageEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    const conversation = conversationRef.current
+    if (conversation && (nearBottomRef.current || isSending)) conversation.scrollTop = conversation.scrollHeight
   }, [messages, isSending, agentWorking, errorMessage, partialReply])
+
+  useEffect(() => {
+    nearBottomRef.current = true
+    const conversation = conversationRef.current
+    if (conversation) conversation.scrollTop = conversation.scrollHeight
+  }, [currentPersona.id])
 
   const injectData = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -456,7 +465,10 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
           <FolderOpen size={14} /> {workspaceRoot ? t('workspaceSelected') : t('selectWorkspace')}
         </button>
       </div>
-      <div className="conversation" aria-live="polite">
+      <div className="conversation" aria-live="polite" ref={conversationRef} onScroll={(event) => {
+        const element = event.currentTarget
+        nearBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48
+      }}>
         <div className="conversation-date">{t('today')} 03:42:19</div>
         {messages.map((message) => (
           <article className={`message message-${message.sender}`} key={message.id}>
@@ -492,7 +504,6 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
             <span>{agentState === 'missing' ? t('agentSetupError') : errorMessage}</span>
           </div>
         )}
-        <div ref={messageEndRef} />
       </div>
       {presentation === 'pet' && composerAdornment}
       <form className="command-form" onSubmit={injectData}>

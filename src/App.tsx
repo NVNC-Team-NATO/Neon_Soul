@@ -31,11 +31,13 @@ const themeIcons: Record<PersonaTheme, string> = {
 function App() {
   const [isInjectorOpen, setIsInjectorOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [mobilePane, setMobilePane] = useState<'chat' | 'character'>('chat')
   const [petState, setPetState] = useState<DesktopPetState>({ active: false, occluded: false })
   const [petPreview, setPetPreview] = useState(false)
   const [petBusy, setPetBusy] = useState(false)
   const [petError, setPetError] = useState('')
   const [memoryReady, setMemoryReady] = useState(false)
+  const [memoryStatus, setMemoryStatus] = useState<'ready' | 'saving' | 'saved' | 'error'>('ready')
   const nativePetActive = useRef(false)
   const [locale, setLocale] = useState<Locale>(() => {
     const savedLocale = window.localStorage.getItem('neon-soul-locale')
@@ -45,7 +47,7 @@ function App() {
   const currentPersona = usePersonaStore((state) => state.currentPersona)
   const affinity = usePersonaStore((state) => state.affinities[state.currentPersona.id] ?? 0)
   const normalized = Math.max(0, Math.min(100, Number.isFinite(affinity) ? Math.floor(affinity) : 0))
-  const lewdness = Math.round(normalized * normalized / 100)
+  const lewdness = normalized
   const themeConfig = usePersonaStore((state) => state.themeConfig)
   const systemLogs = usePersonaStore((state) => state.systemLogs)
   const syncPersona = usePersonaStore((state) => state.syncPersona)
@@ -59,6 +61,8 @@ function App() {
       personas: state.personas,
       currentPersonaId: state.currentPersona.id,
       messages: state.messages,
+      conversations: state.conversations,
+      activeConversationId: state.activeConversationId,
       systemLogs: state.systemLogs,
       affinities: state.affinities,
       affinityVersion: 1,
@@ -73,6 +77,7 @@ function App() {
     let hydrated = false
     let receivingMemory = false
     let receivedVersion = 0
+    let saveVersion = 0
     const apply = (state: PersistedMemoryState, live = false) => {
       receivingMemory = true
       try {
@@ -87,10 +92,16 @@ function App() {
       if (!active) return
       receivedVersion += 1
       apply(state, context?.kind === 'live')
+      setMemoryStatus('saved')
     })
     const save = () => {
       if (!hydrated || receivingMemory || petSurface === 'body' || (!petSurface && desktop.isElectron && nativePetActive.current)) return
-      return desktop.save(persistedState()).catch((error: unknown) => {
+      const version = ++saveVersion
+      setMemoryStatus('saving')
+      return desktop.save(persistedState()).then(() => {
+        if (active && version === saveVersion) setMemoryStatus('saved')
+      }).catch((error: unknown) => {
+        if (active && version === saveVersion) setMemoryStatus('error')
         console.error('NEON_SOUL memory save failed:', error)
       })
     }
@@ -99,11 +110,12 @@ function App() {
     void desktop.load().then((state) => {
       if (!active || receivedVersion !== loadVersion) return
       if (state) apply(state)
+      setMemoryStatus(state ? 'saved' : 'ready')
       hydrated = true
       setMemoryReady(true)
     }).catch((error: unknown) => {
       console.error('NEON_SOUL memory load failed:', error)
-      if (active) { hydrated = true; setMemoryReady(true) }
+      if (active) { hydrated = true; setMemoryReady(true); setMemoryStatus('error') }
     })
     return () => { active = false; stopReceiving(); stopSaving() }
   }, [replacePersistedState, applyLiveState])
@@ -136,7 +148,7 @@ function App() {
     setPetError('')
     try {
       window.dispatchEvent(new Event('neon-soul-before-view-change'))
-      if (usePersonaStore.getState().currentPersona.id !== 'nori') syncPersona('nori', true)
+      if (usePersonaStore.getState().currentPersona.id !== 'nori') syncPersona('nori')
       await desktop.save(persistedState())
       const state = await desktop.enterPetMode()
       setPetState(state)
@@ -311,10 +323,16 @@ function App() {
                   : <>{t('neural')} <span>{t('link')}</span></>}
               </h1>
             </div>
-            <div className="session-badge"><span /> {t('sessionActive')} <span className="session-id">#NS-04921</span></div>
+            <div className={`session-badge memory-save-status memory-save-${memoryStatus}`} role="status"><span /> {locale === 'zh'
+              ? ({ ready: '本地记忆就绪', saving: '正在保存记忆…', saved: '记忆已保存', error: '记忆保存异常' }[memoryStatus])
+              : ({ ready: 'LOCAL MEMORY READY', saving: 'SAVING MEMORY…', saved: 'MEMORY SAVED', error: 'MEMORY STORAGE ERROR' }[memoryStatus])}</div>
+          </div>
+          <div className="mobile-view-switch" aria-label={locale === 'zh' ? '工作区视图' : 'Workspace view'}>
+            <button type="button" aria-pressed={mobilePane === 'character'} onClick={() => setMobilePane('character')}>{locale === 'zh' ? '角色' : 'Character'}</button>
+            <button type="button" aria-pressed={mobilePane === 'chat'} onClick={() => setMobilePane('chat')}>{locale === 'zh' ? '聊天' : 'Chat'}</button>
           </div>
           <div className="main-grid">
-            <div className="chat-column">
+            <div className="chat-column" data-mobile-pane={mobilePane}>
               <div className="construct-card">
                 <div className="construct-card-top">
                   <span className="section-kicker"><Sparkles size={15} /> {t('projectedEntity')}</span>
@@ -385,7 +403,9 @@ function App() {
               <TerminalWindow locale={locale} />
             </div>
 
-            <aside className="intel-column">
+            <details className="system-drawer">
+              <summary><Cpu size={14} /> {locale === 'zh' ? '状态与日志' : 'Status & logs'}</summary>
+              <aside className="intel-column">
               <div className="intel-panel">
                 <div className="panel-heading"><span><Cpu size={16} /> {t('systemStatus')}</span><span className="panel-live">{t('live')}</span></div>
                 <div className="status-row"><span>{t('memoryIntegrity')}</span><strong>94.8%</strong></div>
@@ -410,7 +430,8 @@ function App() {
                 <span className="ambient-caption">{t('adaptiveAudio')}</span>
               </div>
               <button className="help-link" type="button"><CircleHelp size={15} /> {t('terminalGuide')} <span>↗</span></button>
-            </aside>
+              </aside>
+            </details>
           </div>
           <footer className="stage-footer">
             <span><span className="footer-status" /> {t('allNominal')}</span>
