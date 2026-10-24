@@ -167,7 +167,7 @@ test('preserves customized Nori prompts byte for byte instead of overwriting sim
   }
 })
 
-test('fresh Nori uses a guarded greeting and reconnect greetings reflect saved affinity without awarding points', () => {
+test('fresh Nori uses a guarded greeting and first-visit greetings reflect saved affinity without awarding points', () => {
   assert.equal(initial.currentPersona.id, 'nori')
   const firstGreeting = initial.messages.find(({ sender }) => sender === 'construct')?.content ?? ''
   assert.match(firstGreeting, /哼|笨蛋/)
@@ -175,7 +175,7 @@ test('fresh Nori uses a guarded greeting and reconnect greetings reflect saved a
   assert.doesNotMatch(firstGreeting, /杂鱼|Signal acquired/)
 
   for (const [score] of boundaries) {
-    const snapshot = saved(score)
+    const snapshot = saved(score, { currentPersonaId: 'nyx-07' })
     usePersonaStore.getState().replacePersistedState(snapshot)
     assert.deepEqual(usePersonaStore.getState().messages, snapshot.messages, 'restoring an existing conversation must keep it intact')
     usePersonaStore.getState().syncPersona('nori')
@@ -303,7 +303,7 @@ test('the immediately previous shipped default upgrades without rewriting memori
 
 test('new greetings include complete action paragraphs and known author identity without claiming a motion', () => {
   for (const score of [0, 33, 70, 100]) {
-    usePersonaStore.getState().replacePersistedState(saved(score))
+    usePersonaStore.getState().replacePersistedState(saved(score, { currentPersonaId: 'nyx-07' }))
     usePersonaStore.getState().syncPersona('nori')
     const message = usePersonaStore.getState().messages[0]
     assert.match(message.content, /^（[^\n]+。）\n\n\S/)

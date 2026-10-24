@@ -35,17 +35,23 @@ test('strips unsupported affinity values and fails closed for negative, excessiv
   const rejected = [
     '-1', '-100', '+2', '2', '100', '999999999999999999999', '0.5', '+0.5', '+1.0',
     '1', '01', '+01', '+0', '1e0', '+1e0', 'NaN', 'Infinity', '', 'null', 'true',
-    ' +1', '+1 ', '\t+1', '+1\t', '+ 1', '＋1', 'ONE', '+1 extra',
+    ' +1', '+1 ', '\t+1', '+1\t', '+ 1', 'ONE', '+1 extra',
   ]
   for (const value of rejected) {
     assert.deepEqual(parseCompanionReply(`[[affinity:${value}]]Useful answer.`), {
       content: 'Useful answer.', affinityDelta: 0,
     }, value)
+    assert.deepEqual(parseCompanionReply(`Useful answer.[[affinity:${value}]]`), {
+      content: 'Useful answer.', affinityDelta: 0,
+    }, `trailing ${value}`)
   }
   for (const header of ['[[affinity=+1]]', '[[affinity:+1]', '[[affinity]]']) {
     assert.deepEqual(parseCompanionReply(`${header}Useful answer.`), {
       content: 'Useful answer.', affinityDelta: 0,
     }, header)
+    assert.deepEqual(parseCompanionReply(`Useful answer.${header}`), {
+      content: 'Useful answer.', affinityDelta: 0,
+    }, `trailing ${header}`)
   }
   assert.deepEqual(parseCompanionReply('[[affinity:+1'), { content: '', affinityDelta: 0 })
   assert.deepEqual(parseCompanionReply('[[affinity:+1\nUseful answer.'), {
@@ -147,4 +153,109 @@ test('motion examples inside normal prose or code stay literal and cannot trigge
   assert.deepEqual(parseCompanionReply('[[motionExample:nod]][[motion:nod]] literal text'), {
     content: '[[motionExample:nod]][[motion:nod]] literal text', affinityDelta: 0,
   })
+})
+
+test('a final affinity footer is stripped from the visible answer, both adjacent to prose and on its own line', () => {
+  const body = '（她微微别过脸，银白色的发梢轻晃。）\n\n哼，这次就陪你把它做好。'
+  for (const separator of ['', ' ', '\n', '\n\n']) {
+    assert.deepEqual(parseCompanionReply(`${body}${separator}[[affinity:+1]] \n`), {
+      content: body, affinityDelta: 1,
+    })
+  }
+  assert.deepEqual(parseCompanionReply('Useful answer [[affinity:+1]]'), { content: 'Useful answer', affinityDelta: 1 })
+})
+
+test('leading and trailing metadata blocks share validation and preserve their natural ordering', () => {
+  for (const { name } of ARGNORI_EXPRESSIONS) {
+    for (const reply of [
+      `Answer.[[expression:${name}]][[affinity:+1]][[motion:nod]]`,
+      `Answer.\n[[motion:nod]]\n[[affinity:+1]]\n[[expression:${name}]]`,
+      `[[expression:${name}]]Answer.[[affinity:+1]][[motion:nod]]`,
+      `[[affinity:+1]][[motion:nod]]Answer.[[expression:${name}]]`,
+    ]) {
+      assert.deepEqual(parseCompanionReply(reply), { content: 'Answer.', expression: name, motion: 'nod', affinityDelta: 1 })
+    }
+  }
+  assert.deepEqual(parseCompanionReply('[[expression:04_Shy]]Answer.[[expression:07_Smile]]'), {
+    content: 'Answer.', expression: '04_Shy', affinityDelta: 0,
+  })
+  for (const expression of ['unknown', '07_smile', '__proto__']) {
+    assert.deepEqual(parseCompanionReply(`Answer.[[expression:${expression}]][[affinity:+1]]`), { content: 'Answer.', affinityDelta: 1 })
+  }
+  for (const motion of ['hug', 'Nod', '__proto__', ' nod']) {
+    assert.deepEqual(parseCompanionReply(`Answer.[[motion:${motion}]][[affinity:+1]]`), { content: 'Answer.', affinityDelta: 1 })
+  }
+})
+
+test('duplicate and conflicting affinity or motion tags fail closed across both reply boundaries', () => {
+  for (const [first, second] of [['+1', '+1'], ['0', '+1'], ['+1', '0'], ['bad', '+1'], ['+1', '-1']]) {
+    for (const reply of [
+      `[[affinity:${first}]]Answer.[[affinity:${second}]]`,
+      `Answer.[[affinity:${first}]][[expression:07_Smile]][[affinity:${second}]]`,
+    ]) {
+      const parsed = parseCompanionReply(reply)
+      assert.equal(parsed.content, 'Answer.')
+      assert.equal(parsed.affinityDelta, 0)
+    }
+  }
+  assert.deepEqual(parseCompanionReply('[[affinity=+1]]Answer.[[affinity:+1]]'), { content: 'Answer.', affinityDelta: 0 })
+  assert.deepEqual(parseCompanionReply('[[motion:nod]]Answer.[[motion:shake]][[affinity:+1]]'), { content: 'Answer.', affinityDelta: 1 })
+  assert.deepEqual(parseCompanionReply('Answer.[[motion:nod]][[motion:nod]]'), { content: 'Answer.', affinityDelta: 0 })
+})
+
+test('Chinese numeric typography is normalized only for the same zero-or-one metadata contract', () => {
+  for (const tag of ['[[affinity：+1]]', '[[affinity:+１]]', '[[affinity：＋１]]', '[[AFFINITY:＋1]]']) {
+    assert.deepEqual(parseCompanionReply(`${tag}Answer.`), { content: 'Answer.', affinityDelta: 1 }, tag)
+    assert.deepEqual(parseCompanionReply(`Answer.${tag}`), { content: 'Answer.', affinityDelta: 1 }, tag)
+  }
+  assert.deepEqual(parseCompanionReply('Answer.[[affinity：０]]'), { content: 'Answer.', affinityDelta: 0 })
+  for (const value of ['＋２', '－１', '＋１.０', '＋０１', ' ＋１', '＋１ ', '１']) {
+    assert.deepEqual(parseCompanionReply(`Answer.[[affinity：${value}]]`), { content: 'Answer.', affinityDelta: 0 }, value)
+  }
+  assert.deepEqual(parseCompanionReply('[[affinity:+1]]Answer.[[affinity：＋１]]'), { content: 'Answer.', affinityDelta: 0 })
+})
+
+test('footer examples in Markdown code, escaped literals, and explicit prose examples remain visible and inert', () => {
+  const examples = [
+    'Use `[[affinity:+1]]`',
+    'An unfinished inline example: `[[affinity:+1]]',
+    'A multiline inline example: ``start\n[[affinity:+1]]',
+    '```text\n[[affinity:+1]]\n```',
+    '```text\n[[affinity:+1]]',
+    '~~~text\n[[expression:Sleep]][[affinity:+1]]',
+    '- ~~~text\n  [[affinity:+1]]',
+    '1. ~~~text\n   [[affinity:+1]]',
+    '    [[affinity:+1]]',
+    '\t[[affinity:+1]]',
+    '\\[[affinity:+1]]',
+    'For example: [[affinity:+1]]',
+    'The tag is [[affinity:+1]]',
+    'The format is [[affinity:+1]]',
+    'Example of the format: [[affinity:+1]]',
+    'Supported control values include [[affinity:+1]]',
+    'Example:\n[[expression:Sleep]][[affinity:+1]]',
+    '> [[affinity:+1]]',
+    '> Quoted text [[affinity:+1]]',
+    '- [[affinity:+1]]',
+    '- [[expression:Sleep]][[affinity:+1]]',
+    '1. [[affinity:+1]]',
+    '### [[affinity:+1]]',
+    '例如：[[affinity:+1]]',
+    '控制标签如下：[[affinity:+1]]',
+    '请使用 [[affinity:+1]]',
+  ]
+  for (const body of examples) {
+    assert.deepEqual(parseCompanionReply(body), { content: body.trim(), affinityDelta: 0 }, body)
+    assert.deepEqual(parseCompanionReply(`[[affinity:0]]\n${body}`), { content: body.trim(), affinityDelta: 0 }, `prefixed ${body}`)
+  }
+  const codeThenReply = '```text\n[[affinity:+1]]\n```\n\nThat is the literal syntax.'
+  assert.deepEqual(parseCompanionReply(`${codeThenReply}\n[[affinity:0]]`), { content: codeThenReply, affinityDelta: 0 })
+  const escapedCodeEnding = '`foo\\` bar'
+  assert.deepEqual(parseCompanionReply(`${escapedCodeEnding} [[affinity:+1]]`), { content: escapedCodeEnding, affinityDelta: 1 })
+})
+
+test('unfinished footer controls are hidden but never grant affinity or activate motion', () => {
+  for (const footer of ['[[affinity:+1', '[[affinity:+1]', '[[motion:nod', '[[motion:nod]']) {
+    assert.deepEqual(parseCompanionReply(`A partial answer.${footer}`), { content: 'A partial answer.', affinityDelta: 0 }, footer)
+  }
 })

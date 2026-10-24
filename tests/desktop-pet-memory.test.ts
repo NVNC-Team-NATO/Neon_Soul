@@ -16,6 +16,8 @@ function snapshot(): PersistedMemoryState {
     affinityVersion: 1,
     affinities: state.affinities,
     messages: state.messages,
+    conversations: state.conversations,
+    activeConversationId: state.activeConversationId,
     systemLogs: state.systemLogs,
   })) as PersistedMemoryState
 }
@@ -98,18 +100,20 @@ test('live state uses the existing persona and affinity migrations without creat
   assert.ok(Object.values(usePersonaStore.getState().affinities).every((value) => value === 0))
 })
 
-test('a live snapshot retains completed-turn deduplication even when a previous reconnect removed that reply from visible history', () => {
+test('a live snapshot retains deduplication for completed replies archived under an inactive persona', () => {
   usePersonaStore.getState().completeReply('nori', 'before-reconnect', 'Completed once.', undefined, 1)
-  usePersonaStore.getState().syncPersona('nori')
+  usePersonaStore.getState().syncPersona('nyx-07')
   const incoming = snapshot()
   assert.equal(incoming.messages.some(({ turnId }) => turnId === 'before-reconnect'), false)
-  incoming.messages.push(remoteReply('after-reconnect'))
+  incoming.messages.push({ ...remoteReply('after-reconnect'), personaId: 'nyx-07' })
   usePersonaStore.getState().applyLiveState(incoming)
   const state = usePersonaStore.getState()
   assert.equal(state.completedTurnIds.has('before-reconnect'), true)
   assert.equal(state.completedTurnIds.has('turn-after-reconnect'), true)
-  state.completeReply('nori', 'before-reconnect', 'Replayed old reply.', undefined, 1)
-  assert.strictEqual(usePersonaStore.getState(), state)
+  state.syncPersona('nori')
+  const returned = usePersonaStore.getState()
+  returned.completeReply('nori', 'before-reconnect', 'Replayed old reply.', undefined, 1)
+  assert.strictEqual(usePersonaStore.getState(), returned)
 })
 
 test('editing any old message field invalidates the conversation instead of disguising the replacement as an append', () => {

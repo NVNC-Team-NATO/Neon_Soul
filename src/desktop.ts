@@ -15,6 +15,10 @@ export interface PersistedMemoryState {
   /** Legacy cosmetic scores are accepted on import but do not become affinity. */
   syncRate?: number
   messages: TerminalMessage[]
+  /** Per-persona conversations; older vaults migrate their global messages on load. */
+  conversations?: Record<string, TerminalMessage[]>
+  /** Conversation owner stays fixed during agent-directed persona switches. */
+  activeConversationId?: string
   systemLogs: string[]
   soulLink?: number
   affinities?: Record<string, number>

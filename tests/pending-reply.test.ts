@@ -129,3 +129,39 @@ test('ordinary Stop still preserves a partial, while other personas never receiv
   assert.strictEqual(after.affinities, before.affinities)
   assert.strictEqual(after.completedTurnIds, before.completedTurnIds)
 })
+
+test('trailing affinity metadata stays hidden and awards nothing when a continuation is stopped or fails', async () => {
+  for (const reason of ['stop', 'failure']) {
+    usePersonaStore.setState(initial, true)
+    const request = pending()
+    const before = usePersonaStore.getState()
+    let rounds = 0
+    const task = runAgentTask({
+      prompt: 'Continue a long reply.',
+      signal: request.aborter.signal,
+      request: async () => {
+        if (rounds++ === 0) return {
+          content: 'Already generated text.[[expression:07_Smile]][[motion:nod]][[affinity:+1]]',
+          toolCalls: [], finishReason: 'length',
+        }
+        if (reason === 'stop') {
+          request.aborter.abort()
+          request.aborter.signal.throwIfAborted()
+        }
+        throw new Error('Provider unavailable.')
+      },
+      runTool: async () => { assert.fail('No local tools should execute') },
+      onWorking: () => {},
+      onContent: (content) => { request.generatedContent = content },
+    })
+    await assert.rejects(task, reason === 'stop' ? { name: 'AbortError' } : /Provider unavailable/)
+    saveIncompleteReply(request, incompleteLabel)
+    const after = usePersonaStore.getState()
+    assert.equal(after.messages.at(-1)?.content, `Already generated text.\n\n${incompleteLabel}`)
+    assert.equal(after.messages.at(-1)?.expression, '07_Smile')
+    assert.equal(after.messages.at(-1)?.motion, undefined)
+    assert.equal(after.messages.at(-1)?.turnId, undefined)
+    assert.strictEqual(after.affinities, before.affinities)
+    assert.strictEqual(after.completedTurnIds, before.completedTurnIds)
+  }
+})

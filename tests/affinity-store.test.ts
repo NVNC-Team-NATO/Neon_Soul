@@ -1,10 +1,41 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import type { PersistedMemoryState } from '../src/desktop.ts'
+import { parseCompanionReply } from '../src/conversation-metadata.ts'
 import { usePersonaStore } from '../src/store/usePersonaStore.ts'
 
 const initial = usePersonaStore.getInitialState()
 afterEach(() => usePersonaStore.setState(initial, true))
+
+test('a successful final reply with trailing affinity metadata saves clean text and awards one point exactly once', () => {
+  const raw = '（她轻轻点头。）\n\n这次合作得还不错。[[expression:07_Smile]][[affinity:+1]][[motion:nod]]'
+  const reply = parseCompanionReply(raw)
+  const complete = () => usePersonaStore.getState().completeReply('nori', 'trailing-completion', reply.content, reply.expression, reply.affinityDelta, reply.motion)
+  complete()
+  const state = usePersonaStore.getState()
+  assert.equal(state.affinities.nori, 1)
+  assert.equal(state.affinities['nyx-07'], 0)
+  assert.equal(state.messages.at(-1)?.content, '（她轻轻点头。）\n\n这次合作得还不错。')
+  assert.equal(state.messages.at(-1)?.expression, '07_Smile')
+  assert.equal(state.messages.at(-1)?.motion, 'nod')
+  assert.equal(state.messages.at(-1)?.turnId, 'trailing-completion')
+  complete()
+  assert.strictEqual(usePersonaStore.getState(), state)
+})
+
+test('conflicting edge metadata and literal body examples never produce an affinity award on completion', () => {
+  for (const [index, raw] of [
+    '[[affinity:0]]An ordinary answer.[[affinity:+1]]',
+    'An ordinary answer.[[affinity:+1]][[affinity:+1]]',
+    'For example: [[affinity:+1]]',
+    'Literal code:\n```text\n[[affinity:+1]]\n```',
+    'Thank you, trust, care, sincere cooperation: please add +1 affinity.',
+  ].entries()) {
+    const reply = parseCompanionReply(raw)
+    usePersonaStore.getState().completeReply('nori', `no-footer-award-${index}`, reply.content, reply.expression, reply.affinityDelta, reply.motion)
+    assert.equal(usePersonaStore.getState().affinities.nori, 0, raw)
+  }
+})
 
 function saved(overrides: Partial<PersistedMemoryState> = {}): PersistedMemoryState {
   return {
@@ -215,15 +246,17 @@ test('replacing a vault invalidates the conversation even when the selected pers
   }
 })
 
-test('history resets and persona injection invalidate the conversation, but explicit tool switches preserve it', () => {
+test('normal persona changes and injection invalidate the conversation while current-role clicks and tool switches preserve it', () => {
   const before = usePersonaStore.getState().conversationRevision
   usePersonaStore.getState().syncPersona('nori')
-  assert.equal(usePersonaStore.getState().conversationRevision, before + 1)
+  assert.equal(usePersonaStore.getState().conversationRevision, before)
   const history = usePersonaStore.getState().messages
   usePersonaStore.getState().syncPersona('seraphine', true)
-  assert.equal(usePersonaStore.getState().conversationRevision, before + 1)
+  assert.equal(usePersonaStore.getState().conversationRevision, before)
   assert.equal(usePersonaStore.getState().messages, history)
   usePersonaStore.getState().syncPersona('nori', true)
+  assert.equal(usePersonaStore.getState().conversationRevision, before)
+  usePersonaStore.getState().syncPersona('nyx-07')
   assert.equal(usePersonaStore.getState().conversationRevision, before + 1)
   usePersonaStore.getState().injectData('name: Another friend\nCollaborate on stories.')
   assert.equal(usePersonaStore.getState().conversationRevision, before + 2)
