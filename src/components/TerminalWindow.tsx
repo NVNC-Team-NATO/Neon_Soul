@@ -44,6 +44,7 @@ async function requestAgent(
       messages: turns,
       locale,
       workspaceActive: workspace.selected,
+      workspacePermissionMode: workspace.permissionMode,
       initialRound,
       operatorInput: latestOperatorTurn?.role === 'user' ? latestOperatorTurn.content : undefined,
     }),
@@ -145,7 +146,9 @@ async function runLocalTool(
 
   if (call.function.name === 'read_workspace_file') {
     if (typeof args.path !== 'string') return JSON.stringify({ error: 'path is required.' })
-    const approved = window.confirm(
+    const workspace = await desktop.getWorkspace()
+    assertActive()
+    const approved = workspace.permissionMode === 'full-access' || window.confirm(
       `Allow NEON_SOUL to read this file and provide its content to the AI?\n\n${args.path}`,
     )
     assertActive()
@@ -162,7 +165,9 @@ async function runLocalTool(
       return JSON.stringify({ error: 'append must be a boolean.' })
     }
     if (args.content.length > 24_000) return JSON.stringify({ error: 'Each file chunk must be at most 24,000 characters. Send smaller chunks, then use append: true.' })
-    const approved = window.confirm(
+    const workspace = await desktop.getWorkspace()
+    assertActive()
+    const approved = workspace.permissionMode === 'full-access' || window.confirm(
       `Allow NEON_SOUL to write this file?\n\n${args.path}\n\n${args.append ? 'This will append the next chunk.' : 'This will replace any existing content.'}`,
     )
     assertActive()
@@ -172,7 +177,9 @@ async function runLocalTool(
 
   if (call.function.name === 'run_workspace_command') {
     if (typeof args.command !== 'string') return JSON.stringify({ error: 'command is required.' })
-    const approved = window.confirm(
+    const workspace = await desktop.getWorkspace()
+    assertActive()
+    const approved = workspace.permissionMode === 'full-access' || window.confirm(
       `Allow NEON_SOUL to run this PowerShell command in the selected project folder?\n\n${args.command}`,
     )
     assertActive()

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { AlertCircle, Check, Eye, EyeOff, KeyRound, LoaderCircle, Save, ShieldCheck, X } from 'lucide-react'
 import { translate, type Locale } from '../i18n'
+import { desktop, type WorkspacePermissionMode } from '../desktop'
 import './DeepSeekSettings.css'
 
 interface DeepSeekSettingsProps {
@@ -39,6 +40,9 @@ export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
   const [showApiKey, setShowApiKey] = useState(false)
   const [requestState, setRequestState] = useState<RequestState>('loading')
   const [errorMessage, setErrorMessage] = useState('')
+  const [permissionMode, setPermissionMode] = useState<WorkspacePermissionMode>('ask')
+  const [savedPermissionMode, setSavedPermissionMode] = useState<WorkspacePermissionMode>('ask')
+  const [permissionState, setPermissionState] = useState<'loading' | 'ready' | 'error'>('loading')
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
 
   useEffect(() => {
@@ -65,6 +69,24 @@ export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
     return () => { active = false }
   }, [locale])
 
+  useEffect(() => {
+    let active = true
+    desktop.getWorkspace()
+      .then((workspace) => {
+        if (workspace.permissionMode !== 'ask' && workspace.permissionMode !== 'full-access') {
+          throw new Error('Invalid agent permissions.')
+        }
+        if (!active) return
+        setPermissionMode(workspace.permissionMode)
+        setSavedPermissionMode(workspace.permissionMode)
+        setPermissionState('ready')
+      })
+      .catch(() => {
+        if (active) setPermissionState('error')
+      })
+    return () => { active = false }
+  }, [])
+
   const saveSettings = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setRequestState('saving')
@@ -88,6 +110,16 @@ export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
       setSelectedModel(modelChoice(result.model))
       setSavedModel(result.model)
       setApiKey('')
+      if (desktop.isElectron && permissionState === 'ready' && permissionMode !== savedPermissionMode) {
+        try {
+          const workspace = await desktop.setWorkspacePermissionMode(permissionMode)
+          if (workspace.permissionMode !== permissionMode) throw new Error('Agent permissions were not saved.')
+          setSavedPermissionMode(workspace.permissionMode)
+        } catch {
+          window.dispatchEvent(new CustomEvent('neon-soul-config-updated'))
+          throw new Error(t('agentPermissionSaveError'))
+        }
+      }
       setRequestState('saved')
       window.dispatchEvent(new CustomEvent('neon-soul-config-updated'))
     } catch (error) {
@@ -116,7 +148,7 @@ export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
     }
   }
 
-  const isBusy = requestState === 'loading' || requestState === 'saving' || requestState === 'testing'
+  const isBusy = requestState === 'loading' || requestState === 'saving' || requestState === 'testing' || permissionState === 'loading'
   const statusMessage = requestState === 'saved'
     ? t('settingsSaved')
     : requestState === 'connected'
@@ -202,6 +234,32 @@ export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
             <span className="field-hint">{locale === 'zh'
               ? '保存后用于后续回复；自定义模型名会原样保留。请先保存，再测试连接。'
               : 'Save to use this model for subsequent replies. Custom model IDs are preserved. Save before testing.'}</span>
+            <label className="settings-permission-label" htmlFor="agent-permission-mode">{t('agentPermissionLabel')}</label>
+            <select
+              aria-describedby="agent-permission-description agent-permission-hint"
+              className="deepseek-model-select"
+              disabled={isBusy || !desktop.isElectron || permissionState !== 'ready'}
+              id="agent-permission-mode"
+              onChange={(event) => {
+                setPermissionMode(event.target.value as WorkspacePermissionMode)
+                setRequestState('idle')
+                setErrorMessage('')
+              }}
+              value={permissionMode}
+            >
+              <option value="ask">{t('agentPermissionAsk')}</option>
+              <option value="full-access">{t('agentPermissionFullAccess')}</option>
+            </select>
+            <span className="field-hint settings-permission-copy" id="agent-permission-description">
+              {t(permissionMode === 'full-access' ? 'agentPermissionFullAccessDescription' : 'agentPermissionAskDescription')}
+            </span>
+            <span className="field-hint" id="agent-permission-hint">
+              {t(desktop.isElectron ? 'agentPermissionSaveHint' : 'agentPermissionDesktopOnly')}
+            </span>
+            {permissionState === 'error' && <div className="settings-feedback feedback-error" role="alert">
+              <AlertCircle size={16} />
+              <span>{t('agentPermissionLoadError')}</span>
+            </div>}
           </div>
           <div className="settings-local-notice"><ShieldCheck size={15} /> {t('localOnlyNotice')}</div>
           {(statusMessage || requestState === 'saved' || requestState === 'connected') && (

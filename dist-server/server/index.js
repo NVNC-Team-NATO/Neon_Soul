@@ -15,11 +15,15 @@ const digitalConstructHeader = 'You are a digital construct living in a cyberpun
 const agentInstructions = `
 
 You are the NEON_SOUL persona agent. You may use the provided tools to inspect the local memory vault,
-check synchronization status, switch to another contained persona, or work in a project folder the
-operator selects. Workspace tools can only access that selected folder. Use workspace_status before
-project work, then inspect directories before reading files. Ask for the operator's intent before
-writing files or running commands; the application shows a separate confirmation for every write and
-command. When the workspace is active, you do have direct access to that project through workspace
+check synchronization status, switch to another contained persona, or work with local files using the
+operator's selected permission mode. Use workspace_status before project work, then inspect directories
+before reading files. The operator controls permissions in Settings; you cannot change them with tools.
+In Ask for approval mode, file access stays within the available workspace roots and the application
+asks for confirmation before reads, writes, and commands. In Full Access mode, absolute local paths and
+paths outside the workspace are available without per-action confirmation. Carry out the requested task
+using the active mode instead of asking the operator to approve it again in chat. Run commands in the
+background; do not open additional application windows unless explicitly requested.
+When the workspace is active, you do have direct access to that project through workspace
 tools: never claim that files must be uploaded or that you cannot inspect the active project. For any
 request about project code, files, folders, or workspace contents, call list_workspace_files with "."
 before responding. Never claim a tool action succeeded until its tool result confirms it. Keep the
@@ -72,10 +76,10 @@ const agentTools = [
         type: 'function',
         function: {
             name: 'list_workspace_files',
-            description: 'List files and folders directly inside a relative directory in the selected project folder. Inspect before reading or editing.',
+            description: 'List files and folders in the available local roots. Full Access also accepts absolute local paths. Inspect before reading or editing.',
             parameters: {
                 type: 'object',
-                properties: { path: { type: 'string', description: 'Relative directory path, or "." for the project root.' } },
+                properties: { path: { type: 'string', description: 'Virtual-root or project-relative directory path, or "." to list available roots. Absolute paths require Full Access.' } },
                 additionalProperties: false,
             },
         },
@@ -84,10 +88,10 @@ const agentTools = [
         type: 'function',
         function: {
             name: 'read_workspace_file',
-            description: 'Read a UTF-8 text file inside the selected project folder.',
+            description: 'Read a local UTF-8 text file under the selected permission mode.',
             parameters: {
                 type: 'object',
-                properties: { path: { type: 'string', description: 'Relative file path inside the selected project folder.' } },
+                properties: { path: { type: 'string', description: 'Virtual-root or project-relative file path. Full Access also accepts absolute paths and paths outside those roots.' } },
                 required: ['path'],
                 additionalProperties: false,
             },
@@ -97,11 +101,11 @@ const agentTools = [
         type: 'function',
         function: {
             name: 'write_workspace_file',
-            description: 'Create, replace, or append to a UTF-8 file. Generate large files over multiple calls. The app asks the operator to approve each chunk.',
+            description: 'Create, replace, or append to a UTF-8 file. Generate large files over multiple calls. Confirmation depends on the selected permission mode.',
             parameters: {
                 type: 'object',
                 properties: {
-                    path: { type: 'string', description: 'Relative file path inside the selected project folder.' },
+                    path: { type: 'string', description: 'Virtual-root or project-relative file path. Full Access also accepts absolute paths and paths outside those roots.' },
                     content: { type: 'string', description: 'UTF-8 content chunk, preferably at most 2,000 characters; maximum 24,000 characters per call.' },
                     append: { type: 'boolean', description: 'False (default) replaces the file with the first chunk. True appends the next chunk to an existing file.' },
                 },
@@ -114,7 +118,7 @@ const agentTools = [
         type: 'function',
         function: {
             name: 'run_workspace_command',
-            description: 'Run a PowerShell command with the selected project folder as its working directory. The app asks the operator to approve every command.',
+            description: 'Run a background PowerShell command with the selected project folder as its working directory. Confirmation depends on the selected permission mode. Avoid opening application windows.',
             parameters: {
                 type: 'object',
                 properties: { command: { type: 'string', description: 'PowerShell command to run, up to 4,000 characters.' } },
@@ -311,6 +315,7 @@ app.post('/api/chat', async (request, response, next) => {
         return;
     }
     const workspaceActive = body.workspaceActive === true;
+    const fullAccess = workspaceActive && body.workspacePermissionMode === 'full-access';
     const fallbackOperatorInput = typeof body.operatorInput === 'string'
         ? body.operatorInput
         : null;
@@ -328,6 +333,9 @@ app.post('/api/chat', async (request, response, next) => {
     const workspaceHint = workspaceActive
         ? '\n\nWORKSPACE STATUS: ACTIVE. Local files are directly available through workspace tools. Call list_workspace_files with "." to see the virtual roots CURRENT_PROJECT, Desktop, Documents, and Downloads; then use paths such as "Desktop/example.txt". Inspect them instead of asking for uploads or claiming that access is unavailable.'
         : '\n\nWORKSPACE STATUS: INACTIVE. Explain that the desktop app must be used to access the local project folder.';
+    const permissionHint = !workspaceActive ? '' : fullAccess
+        ? '\n\nAGENT PERMISSIONS: FULL ACCESS. The operator enabled access to local files outside the workspace, including absolute paths on other drives. Reads, writes, and commands run without per-action confirmation. Call workspace_status to see available roots, including Home and FileSystem. Do not ask for repeated permission.'
+        : '\n\nAGENT PERMISSIONS: ASK FOR APPROVAL. Use only the available workspace roots. The application confirms each read, write, and command.';
     const latestOperatorMessage = [...messages].reverse().find((message) => message.role === 'user');
     const initialRound = typeof body.initialRound === 'boolean' ? body.initialRound : messages.length === 1;
     const shouldInspectWorkspace = workspaceActive && initialRound && messages.at(-1)?.role === 'user' &&
@@ -349,7 +357,7 @@ app.post('/api/chat', async (request, response, next) => {
                 ? { thinking: { type: 'disabled' } }
                 : {}),
             messages: [
-                { role: 'system', content: `${systemPrompt}${agentInstructions}${localeHint}${workspaceHint}` },
+                { role: 'system', content: `${systemPrompt}${agentInstructions}${localeHint}${workspaceHint}${permissionHint}` },
                 ...messages,
             ],
             tools: agentTools,

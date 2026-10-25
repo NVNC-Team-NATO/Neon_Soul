@@ -145,7 +145,14 @@ The persona agent can inspect the active character's neural synchronization, lis
 
 ## Project workspace agent
 
-In the Electron desktop app, the agent automatically receives access to four local roots: **CURRENT_PROJECT**, **Desktop**, **Documents**, and **Downloads**. It can immediately list their directories and read text files without uploading files one by one. When it reads a file, the app shows a confirmation because its contents are sent to the configured AI provider. Common credential and key files, including `.env`, private keys, and certificates, are blocked. Use **CHANGE PROJECT** in the chat header only when you want to change **CURRENT_PROJECT**. The agent can create or replace files when you approve the individual write prompt, and it can propose PowerShell commands; every command requires your approval and runs with the current project folder as its working directory. Set `NEON_SOUL_WORKSPACE_ROOT` before launching the app to use a specific starting project folder. Workspace access is not available in the browser-only development view and is cleared when the app exits.
+In the Electron desktop app, the agent automatically receives access to four local roots: **CURRENT_PROJECT**, **Desktop**, **Documents**, and **Downloads**. It can list directories and use text files without uploading files one by one. Use **CHANGE PROJECT** in the chat header only when you want to change **CURRENT_PROJECT**. Set `NEON_SOUL_WORKSPACE_ROOT` before launching the app to use a specific starting project folder. Workspace access is not available in the browser-only development view.
+
+Open **Settings → Agent permissions / 设置 → Agent 权限** and save one of two modes:
+
+- **Ask for approval / 逐次确认** (default): reads, writes, and PowerShell commands show individual confirmation prompts. File tools stay within the available roots; common credential and key files, including `.env`, private keys, and certificates, are blocked.
+- **Full Access**: reads, writes, and commands run without individual confirmation prompts. File tools also accept absolute paths and paths outside the project, including other drives and credential files, subject to the current operating-system user's permissions. **Home** and **FileSystem** roots provide entry points to the home directory and the project's drive root.
+
+The permission mode is saved in `neon-soul-permissions.json` under Electron's per-user data directory and restored at startup. Switching back to Ask for approval applies to subsequent tool calls. PowerShell runs with the current project folder as its working directory and its console hidden. A command that explicitly starts a graphical app can still open its window. File-size and command-output limits apply in both modes. Changing permissions adds no screen capture or mouse/keyboard automation.
 
 If no API key is configured, chat displays the setup requirement rather than returning a simulated AI response.
 
@@ -161,9 +168,9 @@ than treated as completed tasks. Each additional generation uses API quota.
 
 Large files are generated in small sequential chunks: the first
 `write_workspace_file` call replaces/creates the file, and subsequent calls use
-`append: true`. Each chunk still requires approval. The per-call size checks,
-workspace boundaries, credential-file restrictions, read limits, and command
-approvals remain in effect; the complete generated file is not capped by a
+`append: true`. Each chunk requires approval in Ask for approval mode. The per-call size checks
+and read limits apply in both modes; workspace boundaries, credential-file restrictions,
+and command approvals depend on the selected permission mode. The complete generated file is not capped by a
 single write's size limit. Appends require an existing file.
 
 Use the **Stop task** button in place of Send to cancel generation and prevent

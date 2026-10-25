@@ -134,6 +134,30 @@ test('explicit follow-up round overrides the legacy single-message workspace heu
   assert.equal(requests.at(-1)?.tool_choice, 'auto')
 })
 
+test('describes the active permission mode without changing the available tools', async () => {
+  finishReason = 'stop'
+  content = 'Done.'
+  const messages = [{ role: 'user', content: 'Hello.' }]
+  for (const mode of ['ask', 'full-access', 'invalid']) {
+    const response = await chat({ workspaceActive: true, workspacePermissionMode: mode, messages })
+    assert.equal(response.status, 200)
+    const sent = requests.at(-1)!
+    const system = (sent.messages as Array<{ content: string }>)[0].content
+    assert.ok(system.includes(mode === 'full-access'
+      ? 'AGENT PERMISSIONS: FULL ACCESS.'
+      : 'AGENT PERMISSIONS: ASK FOR APPROVAL.'))
+    if (mode === 'full-access') assert.ok(system.includes('Do not ask for repeated permission.'))
+    const names = (sent.tools as Array<{ function: { name: string } }>).map((tool) => tool.function.name)
+    assert.ok(names.includes('read_workspace_file'))
+    assert.ok(!names.some((name) => name.includes('permission')))
+  }
+  const response = await chat({ workspaceActive: false, workspacePermissionMode: 'full-access', messages })
+  assert.equal(response.status, 200)
+  const system = (requests.at(-1)!.messages as Array<{ content: string }>)[0].content
+  assert.ok(system.includes('WORKSPACE STATUS: INACTIVE.'))
+  assert.ok(!system.includes('AGENT PERMISSIONS: FULL ACCESS.'))
+})
+
 test('accepts long assistant history and rejects invalid history instead of silently restarting', async () => {
   const response = await chat({
     messages: [

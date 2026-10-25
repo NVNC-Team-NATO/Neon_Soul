@@ -18,6 +18,8 @@ let memoryWritesPending = 0
 let flushingQuit = false
 let workspaceRoot = null
 const workspaceRoots = new Map()
+let workspacePermissionMode = 'ask'
+let permissionWriteChain = Promise.resolve()
 const isDevelopment = process.argv.includes('--dev')
 const MAX_AGENT_FILE_BYTES = 100_000
 const MAX_AGENT_OUTPUT_CHARS = 12_000
@@ -62,6 +64,39 @@ async function initializeWorkspace() {
       if (!error || error.code !== 'ENOENT') throw error
     }
   }
+  workspacePermissionMode = 'ask'
+  try {
+    const saved = JSON.parse(await fs.readFile(permissionPath(), 'utf8'))
+    if (saved?.permissionMode === 'full-access') workspacePermissionMode = 'full-access'
+  } catch (error) {
+    if (error?.code !== 'ENOENT') console.warn('Could not load agent permissions; using Ask for approval.')
+  }
+}
+
+function permissionPath() {
+  return path.join(app.getPath('userData'), 'neon-soul-permissions.json')
+}
+
+function setWorkspacePermissionMode(mode) {
+  if (mode !== 'ask' && mode !== 'full-access') {
+    return Promise.reject(new Error('The agent permission mode must be ask or full-access.'))
+  }
+  const operation = permissionWriteChain.then(async () => {
+    const target = permissionPath()
+    const temporaryPath = `${target}.${process.pid}.tmp`
+    try {
+      await fs.mkdir(path.dirname(target), { recursive: true })
+      await fs.writeFile(temporaryPath, JSON.stringify({ permissionMode: mode }, null, 2), { encoding: 'utf8', mode: 0o600 })
+      await fs.rename(temporaryPath, target)
+    } catch (error) {
+      await fs.unlink(temporaryPath).catch(() => {})
+      throw error
+    }
+    workspacePermissionMode = mode
+    return workspaceResult()
+  })
+  permissionWriteChain = operation.catch(() => {})
+  return operation
 }
 
 async function createWindow() {
@@ -269,8 +304,20 @@ ipcMain.handle('file:choose-folder', async () => {
   return result.canceled ? null : result.filePaths[0]
 })
 
+function activeWorkspaceRoots() {
+  const roots = new Map(workspaceRoots)
+  if (workspacePermissionMode === 'full-access' && workspaceRoot) {
+    roots.set('Home', app.getPath('home'))
+    roots.set('FileSystem', path.parse(workspaceRoot).root)
+  }
+  return roots
+}
+
 function workspaceResult() {
-  return { selected: Boolean(workspaceRoot), root: workspaceRoot, roots: [...workspaceRoots.keys()] }
+  return {
+    selected: Boolean(workspaceRoot), root: workspaceRoot,
+    roots: [...activeWorkspaceRoots().keys()], permissionMode: workspacePermissionMode,
+  }
 }
 
 function requireWorkspace() {
@@ -284,7 +331,7 @@ function isInsideWorkspace(root, candidate) {
 }
 
 function displayWorkspacePath(filePath) {
-  for (const [label, root] of workspaceRoots) {
+  for (const [label, root] of activeWorkspaceRoots()) {
     if (isInsideWorkspace(root, filePath)) {
       const relative = path.relative(root, filePath)
       return relative ? `${label}/${relative.split(path.sep).join('/')}` : label
@@ -295,32 +342,33 @@ function displayWorkspacePath(filePath) {
 
 async function resolveWorkspacePath(relativePath, { allowMissing = false } = {}) {
   requireWorkspace()
-  if (typeof relativePath !== 'string' || !relativePath.trim() || path.isAbsolute(relativePath)) {
+  const fullAccess = workspacePermissionMode === 'full-access'
+  if (typeof relativePath !== 'string' || !relativePath.trim() || relativePath.includes('\0') || (!fullAccess && path.isAbsolute(relativePath))) {
     throw new Error('A relative workspace path is required.')
   }
 
   const pathSegments = relativePath.split(/[\\/]+/).filter(Boolean)
-  const namedRoot = workspaceRoots.get(pathSegments[0])
+  const namedRoot = activeWorkspaceRoots().get(pathSegments[0])
   const root = namedRoot ?? workspaceRoot
   const relativeTarget = namedRoot ? pathSegments.slice(1).join(path.sep) : relativePath
   const candidate = path.resolve(root, relativeTarget || '.')
-  if (!isInsideWorkspace(root, candidate)) throw new Error('The requested path is outside the selected project folder.')
+  if (!fullAccess && !isInsideWorkspace(root, candidate)) throw new Error('The requested path is outside the selected project folder.')
 
   try {
     const resolved = await fs.realpath(candidate)
-    if (!isInsideWorkspace(root, resolved)) throw new Error('The requested path resolves outside the selected project folder.')
+    if (!fullAccess && !isInsideWorkspace(root, resolved)) throw new Error('The requested path resolves outside the selected project folder.')
     return resolved
   } catch (error) {
     if (!allowMissing || !error || error.code !== 'ENOENT') throw error
     const parent = await fs.realpath(path.dirname(candidate))
-    if (!isInsideWorkspace(root, parent)) throw new Error('The file parent resolves outside the selected project folder.')
+    if (!fullAccess && !isInsideWorkspace(root, parent)) throw new Error('The file parent resolves outside the selected project folder.')
     return candidate
   }
 }
 
 async function listWorkspaceFiles(relativePath = '.') {
   if (relativePath === '.') {
-    return [...workspaceRoots.keys()].map((name) => ({
+    return [...activeWorkspaceRoots().keys()].map((name) => ({
       name,
       path: name,
       type: 'directory',
@@ -341,6 +389,7 @@ async function listWorkspaceFiles(relativePath = '.') {
 }
 
 function assertWorkspaceFileIsAllowed(filePath) {
+  if (workspacePermissionMode === 'full-access') return
   const name = path.basename(filePath).toLowerCase()
   if (blockedWorkspaceFileNames.has(name) || blockedWorkspaceExtensions.has(path.extname(name))) {
     throw new Error('Credential and key files are not available to the AI agent.')
@@ -354,6 +403,7 @@ function truncateOutput(value) {
 }
 
 ipcMain.handle('workspace:get', () => workspaceResult())
+ipcMain.handle('workspace:set-permission-mode', (_event, mode) => setWorkspacePermissionMode(mode))
 
 ipcMain.handle('workspace:select', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {

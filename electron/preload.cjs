@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('neonSoulDesktop', {
   chooseAudio: () => ipcRenderer.invoke('file:choose-audio'),
   chooseFolder: () => ipcRenderer.invoke('file:choose-folder'),
   getWorkspace: () => ipcRenderer.invoke('workspace:get'),
+  setWorkspacePermissionMode: (mode) => ipcRenderer.invoke('workspace:set-permission-mode', mode),
   selectWorkspace: () => ipcRenderer.invoke('workspace:select'),
   listWorkspaceFiles: (relativePath) => ipcRenderer.invoke('workspace:list-files', relativePath),
   readWorkspaceFile: (relativePath) => ipcRenderer.invoke('workspace:read-file', relativePath),

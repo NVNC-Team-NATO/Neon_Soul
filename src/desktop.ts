@@ -36,6 +36,7 @@ interface NeonSoulDesktop {
   chooseFolder: () => Promise<string | null>
   getWorkspace: () => Promise<WorkspaceInfo>
   selectWorkspace: () => Promise<WorkspaceInfo>
+  setWorkspacePermissionMode: (mode: WorkspacePermissionMode) => Promise<WorkspaceInfo>
   listWorkspaceFiles: (relativePath?: string) => Promise<{ files: WorkspaceEntry[] }>
   readWorkspaceFile: (relativePath: string) => Promise<{ path: string; content: string }>
   writeWorkspaceFile: (relativePath: string, content: string, append?: boolean) => Promise<{ path: string; written: boolean }>
@@ -50,10 +51,13 @@ interface NeonSoulDesktop {
   setPetMousePassthrough?: (ignore: boolean) => Promise<{ ignoring: boolean }>
 }
 
+export type WorkspacePermissionMode = 'ask' | 'full-access'
+
 export interface WorkspaceInfo {
   selected: boolean
   root: string | null
   roots?: string[]
+  permissionMode: WorkspacePermissionMode
 }
 
 export interface WorkspaceEntry {
@@ -91,8 +95,21 @@ export const desktop = {
   chooseImage: () => window.neonSoulDesktop?.chooseImage() ?? Promise.resolve(null),
   chooseAudio: () => window.neonSoulDesktop?.chooseAudio() ?? Promise.resolve(null),
   chooseFolder: () => window.neonSoulDesktop?.chooseFolder() ?? Promise.resolve(null),
-  getWorkspace: () => window.neonSoulDesktop?.getWorkspace() ?? Promise.resolve({ selected: false, root: null }),
-  selectWorkspace: () => window.neonSoulDesktop?.selectWorkspace() ?? Promise.resolve({ selected: false, root: null }),
+  getWorkspace: (): Promise<WorkspaceInfo> => window.neonSoulDesktop?.getWorkspace()
+    ?? Promise.resolve({ selected: false, root: null, permissionMode: 'ask' }),
+  selectWorkspace: (): Promise<WorkspaceInfo> => window.neonSoulDesktop?.selectWorkspace()
+    ?? Promise.resolve({ selected: false, root: null, permissionMode: 'ask' }),
+  setWorkspacePermissionMode: (mode: WorkspacePermissionMode): Promise<WorkspaceInfo> => {
+    if (window.neonSoulDesktop) {
+      if (!window.neonSoulDesktop.setWorkspacePermissionMode) {
+        return Promise.reject(new Error('Agent permissions require an updated desktop app.'))
+      }
+      return window.neonSoulDesktop.setWorkspacePermissionMode(mode)
+    }
+    return mode === 'ask'
+      ? Promise.resolve({ selected: false, root: null, permissionMode: 'ask' })
+      : Promise.reject(new Error('Full Access requires the desktop app.'))
+  },
   listWorkspaceFiles: (relativePath?: string) => {
     if (!window.neonSoulDesktop) return Promise.reject(new Error('Workspace tools require the desktop app.'))
     return window.neonSoulDesktop.listWorkspaceFiles(relativePath)
