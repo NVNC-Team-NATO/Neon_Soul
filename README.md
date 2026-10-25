@@ -10,14 +10,6 @@ The interface supports Chinese and English. Use the language button in the top b
 persona list. Her Live2D model loads when she is selected; your existing
 personas and saved memories remain available.
 
-Built-in Nori's background draws on the public [I_NORI Steam description](https://store.steampowered.com/app/4996280/I_NORI/?l=schinese):
-an amnesiac AI in a white submarine in the deep sea, journeys through parallel
-worlds, and emotional fragments. Her stronger tsundere tone, including “笨蛋”
-at low synchronization and “杂鱼” from 70%, is a user-requested NEON_SOUL
-adaptation, not official characterization. This background and these speech
-rules apply only to built-in Nori. See the [Nori character profile](docs/nori-character.md)
-for the sources and adaptation details.
-
 The Nori model was extracted from the **I_NORI ARG game**. She was included
 because she fits the setting of NEON_SOUL. All rights to the character and model
 belong to their respective owners. If this use infringes your rights, please let
