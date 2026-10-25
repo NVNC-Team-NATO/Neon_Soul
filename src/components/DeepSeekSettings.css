@@ -24,3 +24,5 @@
 .settings-modal .deepseek-model-select:disabled { opacity: .6; }
 .settings-modal .settings-permission-label { margin-top: 8px; }
 .settings-permission-copy { line-height: 1.6; }
+.settings-memory-button { margin-right: auto; }
+@media (max-width: 480px) { .settings-modal .settings-actions { flex-wrap: wrap; } }

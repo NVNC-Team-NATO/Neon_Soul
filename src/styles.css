@@ -522,6 +522,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 1px
 .memory-save-error > span:first-child { background: #ff9e8e; }
 .memory-save-saving { color: #a9b69d; }
 .app-shell .memory-save-status { margin-right: 122px; }
+.conversation-empty { display: flex; min-height: 140px; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; color: #73816e; text-align: center; font-size: 12px; }
+.conversation-empty strong { color: #bdcbb6; font-size: 15px; font-weight: 400; }
+.terminal-panel-pet .conversation-empty { display: none; }
 @media (max-width: 1200px) {
   .app-shell .workspace { grid-template-columns: 74px minmax(0, 1fr); }
   .app-shell .sidebar { padding: 16px 10px; }

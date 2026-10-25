@@ -477,6 +477,10 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
         nearBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48
       }}>
         <div className="conversation-date">{t('today')} 03:42:19</div>
+        {messages.length === 0 && !isBusy && <div className="conversation-empty">
+          <strong>{locale === 'zh' ? '新的对话' : 'A fresh conversation'}</strong>
+          <span>{locale === 'zh' ? '这里还没有聊天记录，发送消息重新开始。' : 'No chat history here. Send a message to begin.'}</span>
+        </div>}
         {messages.map((message) => (
           <article className={`message message-${message.sender}`} key={message.id}>
             <div className="message-avatar">{message.sender === 'construct' ? 'N' : '>'}</div>

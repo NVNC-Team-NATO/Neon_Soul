@@ -4,6 +4,7 @@ import {
   Disc3, Download, Fingerprint, FolderOpen, Languages, Monitor, Plus, Radio, Settings2, Shield, Sparkles, Upload, Wifi,
 } from 'lucide-react'
 import { DeepSeekSettings } from './components/DeepSeekSettings'
+import { MemorySettings } from './components/MemorySettings'
 import { PersonaInjector } from './components/PersonaInjector'
 import { TerminalWindow } from './components/TerminalWindow'
 import { usePersonaStore } from './store/usePersonaStore'
@@ -31,6 +32,7 @@ const themeIcons: Record<PersonaTheme, string> = {
 function App() {
   const [isInjectorOpen, setIsInjectorOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [isMemorySettingsOpen, setIsMemorySettingsOpen] = useState(false)
   const [mobilePane, setMobilePane] = useState<'chat' | 'character'>('chat')
   const [petState, setPetState] = useState<DesktopPetState>({ active: false, occluded: false })
   const [petPreview, setPetPreview] = useState(false)
@@ -63,6 +65,7 @@ function App() {
       messages: state.messages,
       conversations: state.conversations,
       activeConversationId: state.activeConversationId,
+      memoryClearId: state.memoryClearId,
       systemLogs: state.systemLogs,
       affinities: state.affinities,
       affinityVersion: 1,
@@ -441,7 +444,11 @@ function App() {
         </section>
       </div>
       {isInjectorOpen && <PersonaInjector locale={locale} onClose={() => setIsInjectorOpen(false)} />}
-      {isSettingsOpen && <DeepSeekSettings locale={locale} onClose={() => setIsSettingsOpen(false)} />}
+      {isSettingsOpen && <DeepSeekSettings locale={locale} onClose={() => setIsSettingsOpen(false)} onManageMemory={() => {
+        setIsSettingsOpen(false)
+        setIsMemorySettingsOpen(true)
+      }} />}
+      {isMemorySettingsOpen && <MemorySettings locale={locale} onClose={() => setIsMemorySettingsOpen(false)} />}
     </main>
   )
 }

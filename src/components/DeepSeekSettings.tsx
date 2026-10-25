@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { AlertCircle, Check, Eye, EyeOff, KeyRound, LoaderCircle, Save, ShieldCheck, X } from 'lucide-react'
+import { AlertCircle, Check, Database, Eye, EyeOff, KeyRound, LoaderCircle, Save, ShieldCheck, X } from 'lucide-react'
 import { translate, type Locale } from '../i18n'
 import { desktop, type WorkspacePermissionMode } from '../desktop'
 import './DeepSeekSettings.css'
@@ -7,6 +7,7 @@ import './DeepSeekSettings.css'
 interface DeepSeekSettingsProps {
   locale: Locale
   onClose: () => void
+  onManageMemory?: () => void
 }
 
 type RequestState = 'idle' | 'loading' | 'saving' | 'testing' | 'saved' | 'connected' | 'error'
@@ -31,7 +32,7 @@ async function readApiError(response: Response, fallback: string): Promise<strin
   return fallback
 }
 
-export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
+export function DeepSeekSettings({ locale, onClose, onManageMemory }: DeepSeekSettingsProps) {
   const [apiKey, setApiKey] = useState('')
   const [model, setModel] = useState('deepseek-flash')
   const [selectedModel, setSelectedModel] = useState('deepseek-flash')
@@ -269,6 +270,9 @@ export function DeepSeekSettings({ locale, onClose }: DeepSeekSettingsProps) {
             </div>
           )}
           <div className="modal-actions settings-actions">
+            {onManageMemory && <button className="secondary-button settings-memory-button" disabled={isBusy} onClick={onManageMemory} type="button">
+              <Database size={16} /> {locale === 'zh' ? '记忆管理' : 'Manage memory'}
+            </button>}
             <button
               className="secondary-button"
               disabled={isBusy || !configured || model.trim() !== savedModel}

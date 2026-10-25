@@ -23,7 +23,9 @@ because she fits the setting of NEON_SOUL. All rights to the character and model
 belong to their respective owners. If this use infringes your rights, please let
 us know. Thank you.
 
-![Nori in NEON_SOUL with expression controls](docs/images/nori-desktop.png)
+![Current NEON_SOUL workspace with Nori on the left and chat on the right](docs/images/nori-workspace.png)
+
+![Nori enlarged to 200 percent and repositioned inside the model panel](docs/images/nori-zoom.png)
 
 - **16 expressions:** choose an expression below the model, or use **Auto** to
   follow her replies. Automatic expressions fade back to the default after a
@@ -50,8 +52,9 @@ us know. Thank you.
 - **Existing vaults:** Nori is added automatically when older saved vaults
   are loaded or imported.
 
-The screenshot shows a fresh local vault at **0% neural synchronization**, with the built-in
-greeting. The model files and renderer are bundled for local use.
+These workspace screenshots show a fresh local vault at **0% neural synchronization**,
+with the built-in greeting. The second view uses 200% model zoom and drag positioning.
+The model files and renderer are bundled for local use.
 Original source and third-party notices are retained in
 [`public/vendor/nori/`](public/vendor/nori/NOTICE.md).
 
@@ -135,11 +138,21 @@ Each persona keeps a separate saved conversation. Switching away and back,
 clicking the current persona, or restarting the app preserves it. The header
 shows whether local memory is ready, saving, saved, or has encountered an error.
 
+Open **Settings → Manage memory / 设置 → 记忆管理** to clear the current
+persona or all personas. Review the scope and confirm to delete the selected
+chat histories and reset their neural synchronization and Lewdness to zero.
+Character definitions, model assets, and API settings remain available. An
+unfinished reply is stopped before clearing, and clearing is saved immediately.
+
+![Memory management with a choice of current-persona or all-persona clearing](docs/images/memory-clear-settings.png)
+
 Use **Inject new memory** to paste a character prompt. Optional `name:` and `visual_theme:` labels help identify the persona and adapt the terminal palette (`cyberpunk`, `fantasy`, or `horror`). The prompt can include an image to project as a holographic portrait. Persona state and chat messages are saved locally in the desktop app. Use the import/export controls in the top bar to move a memory vault as JSON. Browser development falls back to `localStorage`. The persona injector uses the native Electron image picker on desktop; the app also exposes native local folder and audio file pickers for future ambient-media features.
 
 ## DeepSeek chat and persona agent
 
 The chat uses the DeepSeek OpenAI-compatible API (`https://api.deepseek.com`, default model `deepseek-flash`). Open the gear/settings button to choose DeepSeek Flash, DeepSeek V4 Pro, or a custom model identifier, then save. Existing custom and legacy model settings are preserved. The two current presets use non-thinking mode to keep tool continuations compatible. Enter or change the key in the same settings panel. The desktop app saves it in Electron's per-user data directory; the standalone server uses its local ignored configuration file. The key is never returned to the browser. The API server exposes `/api/health`, `/api/chat`, and local-only settings routes, and Vite proxies those routes during development.
+
+![DeepSeek model selection and the memory-management entry in settings](docs/images/deepseek-model-settings.png)
 
 The persona agent can inspect the active character's neural synchronization, list contained personas, and switch the active persona when explicitly asked. These local persona actions are executed in the browser against the Zustand store. The active persona prompt is combined with the required digital-construct instruction before it reaches DeepSeek.
 

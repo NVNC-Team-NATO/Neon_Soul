@@ -1,0 +1,25 @@
+.memory-settings-modal { width: min(100%, 560px); max-height: calc(100dvh - 40px); overflow-y: auto; outline: none; }
+.memory-settings-modal .section-kicker { display: flex; align-items: center; gap: 7px; }
+.memory-settings-modal .modal-copy { max-width: none; }
+.memory-scope-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.memory-scope-option { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 7px; padding: 14px; color: #9eaba0; border: 1px solid var(--line); background: #090e0b; text-align: left; cursor: pointer; }
+.memory-scope-option[aria-pressed="true"] { border-color: var(--accent); background: rgba(var(--accent-rgb), .06); }
+.memory-scope-option > span { font-size: 11px; }
+.memory-scope-option strong { max-width: 100%; overflow-wrap: anywhere; color: #e0e8de; font-size: 16px; font-weight: 500; }
+.memory-scope-option small { font-size: 11px; line-height: 1.6; }
+.memory-scope-option:disabled { cursor: default; }
+.memory-scope-option:focus-visible, .memory-clear-button:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
+.memory-clear-details { display: grid; gap: 8px; margin: 18px 0; padding-left: 19px; color: #a5b1a4; font-size: 12px; line-height: 1.7; }
+.memory-clear-confirmation, .memory-clear-feedback { display: flex; align-items: flex-start; gap: 10px; padding: 13px; border: 1px solid var(--line); font-size: 12px; line-height: 1.6; }
+.memory-clear-confirmation { color: #edc39f; border-color: #de995b50; background: #55341e29; }
+.memory-clear-confirmation svg, .memory-clear-feedback svg { flex: 0 0 auto; margin-top: 2px; }
+.memory-clear-confirmation strong, .memory-clear-feedback strong { font-weight: 500; }
+.memory-clear-confirmation p, .memory-clear-feedback p { margin: 5px 0 0; }
+.memory-clear-feedback { margin-top: 12px; }
+.memory-clear-error { color: #f1b2a4; border-color: #ec8c7350; background: #54251d29; overflow-wrap: anywhere; }
+.memory-clear-success { color: var(--accent); border-color: rgba(var(--accent-rgb), .3); background: rgba(var(--accent-rgb), .05); }
+.memory-clear-button { display: flex; min-height: 42px; align-items: center; justify-content: center; gap: 8px; margin-left: auto; padding: 0 15px; color: #f5c2ad; border: 1px solid #cf805750; background: #5a2e1d44; font-size: 12px; cursor: pointer; }
+.memory-clear-button:hover { border-color: #e0a27b; background: #69392266; }
+.memory-settings-modal button:disabled { opacity: .55; cursor: not-allowed; }
+.memory-clear-actions { align-items: center; }
+@media (max-width: 440px) { .memory-settings-modal { padding: 20px; } .memory-scope-options { grid-template-columns: minmax(0, 1fr); } .memory-settings-modal .modal-header h2 { font-size: 21px; } }

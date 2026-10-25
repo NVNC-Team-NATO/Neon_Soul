@@ -19,6 +19,8 @@ export interface PersistedMemoryState {
   conversations?: Record<string, TerminalMessage[]>
   /** Conversation owner stays fixed during agent-directed persona switches. */
   activeConversationId?: string
+  /** Changes when memory is cleared so peers also invalidate empty conversations. */
+  memoryClearId?: string
   systemLogs: string[]
   soulLink?: number
   affinities?: Record<string, number>

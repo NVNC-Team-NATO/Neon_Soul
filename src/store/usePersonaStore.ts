@@ -188,6 +188,7 @@ interface PersonaStore {
   affinities: Record<string, number>
   completedTurnIds: ReadonlySet<string>
   conversationRevision: number
+  memoryClearId: string | undefined
   themeConfig: ThemeConfig
   messages: TerminalMessage[]
   conversations: Record<string, TerminalMessage[]>
@@ -198,6 +199,7 @@ interface PersonaStore {
   setAvatar: (avatarUrl: string) => void
   addMessage: (sender: TerminalMessage['sender'], content: string, expression?: string) => void
   completeReply: (personaId: string, turnId: string, content: string, expression: string | undefined, affinityDelta: number, motion?: string) => void
+  clearMemory: (scope: 'current' | 'all') => void
   buildSystemPrompt: () => string
   applyLiveState: (state: PersistedMemoryState) => void
   replacePersistedState: (state: PersistedMemoryState) => void
@@ -212,6 +214,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
   affinities: restoreAffinities(seedPersonas),
   completedTurnIds: new Set(),
   conversationRevision: 0,
+  memoryClearId: undefined,
   themeConfig: themeConfigs[defaultPersona.theme],
   messages: initialMessages,
   conversations: { [defaultPersona.id]: initialMessages },
@@ -331,6 +334,31 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       }
     })
   },
+  clearMemory: (scope) => {
+    if (scope !== 'current' && scope !== 'all') return
+    set((state) => {
+      const selectedId = state.currentPersona.id
+      const messages: TerminalMessage[] = []
+      const conversations = scope === 'all'
+        ? Object.fromEntries([...new Set([
+          ...Object.keys(state.conversations), ...state.personas.map(({ id }) => id), state.activeConversationId,
+        ])].map((id) => [id, [] as TerminalMessage[]]))
+        : { ...state.conversations, [state.activeConversationId]: state.messages }
+      conversations[selectedId] = messages
+      const affinities = scope === 'all'
+        ? Object.fromEntries([...new Set([...Object.keys(state.affinities), ...state.personas.map(({ id }) => id)])].map((id) => [id, 0]))
+        : { ...state.affinities, [selectedId]: 0 }
+      return {
+        messages,
+        conversations,
+        activeConversationId: selectedId,
+        affinities,
+        conversationRevision: state.conversationRevision + 1,
+        systemLogs: [`MEMORY CLEARED // ${scope === 'all' ? 'ALL PERSONAS' : selectedId.toUpperCase()}`, ...state.systemLogs].slice(0, 8),
+        memoryClearId: crypto.randomUUID(),
+      }
+    })
+  },
   buildSystemPrompt: () => {
     const { currentPersona, affinities } = get()
     const profile = getSoulLinkProfile(affinities[currentPersona.id] ?? 0)
@@ -353,7 +381,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       samePersistedFields(persona, current.currentPersona)
     const appendedHistory = history.messages.length >= current.messages.length &&
       current.messages.every((message, index) => samePersistedFields(message, history.messages[index]))
-    if (!samePersonas || history.activeConversationId !== current.activeConversationId || !appendedHistory) {
+    if (state.memoryClearId !== current.memoryClearId || !samePersonas || history.activeConversationId !== current.activeConversationId || !appendedHistory) {
       current.replacePersistedState({ ...state, ...history })
       return
     }
@@ -374,8 +402,9 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       personas,
       currentPersona,
       affinities: restoreAffinities(personas, state),
-      completedTurnIds: completedTurns(history.conversations),
+      completedTurnIds: completedTurns(history.conversations, current.completedTurnIds),
       conversationRevision: current.conversationRevision + 1,
+      memoryClearId: state.memoryClearId,
       themeConfig: themeConfigs[currentPersona.theme],
       ...history,
       systemLogs: state.systemLogs,
