@@ -31,6 +31,18 @@ test('requires an exact +1 and never infers affinity from ordinary text or an ex
   })
 })
 
+test('expression headers tolerate horizontal spacing before either colon without relaxing affinity values', () => {
+  for (const tag of ['[[expression :03_Angry]]', '[[expression\t： 07_Smile ]]']) {
+    const expression = tag.includes('03_Angry') ? '03_Angry' : '07_Smile'
+    for (const reply of [`${tag}\r\nAnswer.`, `Answer.\r\n${tag}`]) {
+      assert.deepEqual(parseCompanionReply(reply), { content: 'Answer.', expression, affinityDelta: 0 })
+    }
+  }
+  assert.deepEqual(parseCompanionReply('[[affinity :+1]][[expression :03_Angry]]Answer.'), {
+    content: 'Answer.', expression: '03_Angry', affinityDelta: 0,
+  })
+})
+
 test('strips unsupported affinity values and fails closed for negative, excessive, fractional, and malformed values', () => {
   const rejected = [
     '-1', '-100', '+2', '2', '100', '999999999999999999999', '0.5', '+0.5', '+1.0',

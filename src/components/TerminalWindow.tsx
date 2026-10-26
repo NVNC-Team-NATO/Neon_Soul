@@ -4,6 +4,7 @@ import { runAgentTask, type AgentToolCall, type AgentTurn, type AgentReply } fro
 import { parseCompanionReply } from '../conversation-metadata'
 import { desktop } from '../desktop'
 import { isNoriConstructMessage } from '../nori-narrative'
+import { resolveNoriReplyExpression } from '../nori-reply-expression'
 import { saveIncompleteReply, stopPendingReplyForViewChange, type PendingReply } from '../pending-reply'
 import { usePersonaStore } from '../store/usePersonaStore'
 import { translate, type Locale } from '../i18n'
@@ -412,12 +413,16 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
       const finalReply = parseCompanionReply(content)
       if (!finalReply.content) throw new Error('DeepSeek returned an empty reply. Please try again.')
       assertActive()
+      const expression = request.personaId === 'nori'
+        ? await resolveNoriReplyExpression(finalReply, request.aborter.signal)
+        : finalReply.expression
+      assertActive()
       const agentStore = usePersonaStore.getState()
       agentStore.completeReply(
         request.personaId,
         request.turnId,
         finalReply.content,
-        agentStore.currentPersona.avatarType === 'argnori' ? finalReply.expression : undefined,
+        agentStore.currentPersona.avatarType === 'argnori' ? expression : undefined,
         finalReply.affinityDelta,
         request.personaId === 'nori' ? finalReply.motion : undefined,
       )

@@ -89,7 +89,9 @@ export function parseCompanionReply(text: string): CompanionReply {
   let motionHeaders = 0
 
   for (const header of headers) {
-    const value = /^\[\[(?:expression|affinity|motion)[:：]([^\]\r\n]*)\]\]$/i.exec(header.raw)?.[1]
+    const value = (header.kind === 'expression'
+      ? /^\[\[expression[ \t]*[:：]([^\]\r\n]*)\]\]$/i
+      : /^\[\[(?:affinity|motion)[:：]([^\]\r\n]*)\]\]$/i).exec(header.raw)?.[1]
     if (header.kind === 'affinity') {
       affinityHeaders += 1
       // Normalize only fullwidth numeric punctuation; unsupported values still fail closed.

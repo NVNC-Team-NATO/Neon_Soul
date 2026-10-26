@@ -5,8 +5,91 @@ import type { ExpressionSnapshot } from '../src/live2d/expression-manager.ts'
 import { NoriExpressionRuntime } from '../src/live2d/nori-expression-runtime.ts'
 import { usePersonaStore } from '../src/store/usePersonaStore.ts'
 import type { TerminalMessage } from '../src/types.ts'
+import { resolveNoriReplyExpression } from '../src/nori-reply-expression.ts'
 
 const initial = usePersonaStore.getInitialState()
+
+test('missing reply metadata is classified once and reaches the live model without rewriting or awarding points', async (t) => {
+  usePersonaStore.setState(initial, true)
+  const runtime = new NoriExpressionRuntime()
+  t.after(() => { runtime.dispose(); usePersonaStore.setState(initial, true) })
+  const content = '（她抱起双臂，气鼓鼓地别过脸。）\n\n笨蛋，我就在这里。'
+  const aborter = new AbortController()
+  const request = t.mock.method(globalThis, 'fetch', async (url: string | URL | Request, init?: RequestInit) => {
+    assert.equal(url, '/api/nori-expression')
+    assert.equal(init?.signal?.aborted, false)
+    assert.deepEqual(JSON.parse(String(init?.body)), { content })
+    return Response.json({ expression: '03_Angry' })
+  })
+  const expression = await resolveNoriReplyExpression({ content }, aborter.signal)
+  usePersonaStore.getState().completeReply('nori', 'classified-expression', content, expression, 0)
+  assert.equal(request.mock.callCount(), 1)
+  assert.equal(usePersonaStore.getState().messages.at(-1)?.content, content)
+  assert.equal(usePersonaStore.getState().messages.at(-1)?.expression, '03_Angry')
+  assert.equal(usePersonaStore.getState().affinities.nori, 0)
+  assert.deepEqual(runtime.snapshot(), { expression: '03_Angry', mode: 'automatic' })
+})
+
+test('valid reply expression metadata never needs a second provider request', async (t) => {
+  const request = t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected fetch') })
+  assert.equal(await resolveNoriReplyExpression({ content: 'A reply.', expression: '07_Smile' }, new AbortController().signal), '07_Smile')
+  assert.equal(request.mock.callCount(), 0)
+})
+
+test('classification failure or invalid results leave the original completed reply usable', async (t) => {
+  const content = 'Keep this completed reply.'
+  const responses = [Response.json({ expression: null }), Response.json({ expression: '07_smile' }), Response.json({ expression: 'rewritten reply' }), Response.json({}, { status: 503 })]
+  const request = t.mock.method(globalThis, 'fetch', async () => {
+    const response = responses.shift()
+    if (!response) throw new Error('Offline')
+    return response
+  })
+  for (let index = 0; index < 5; index += 1) {
+    const reply = { content }
+    assert.equal(await resolveNoriReplyExpression(reply, new AbortController().signal), undefined)
+    assert.deepEqual(reply, { content })
+  }
+  assert.equal(request.mock.callCount(), 5)
+})
+
+test('cancelling an expression classification cannot complete a stale reply', async (t) => {
+  const aborter = new AbortController()
+  t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError')), { once: true })
+  }))
+  const pending = resolveNoriReplyExpression({ content: 'A completed reply.' }, aborter.signal)
+  const rejected = assert.rejects(pending, { name: 'AbortError' })
+  aborter.abort()
+  await rejected
+})
+
+test('long reply classification bounds its payload and preserves the beginning and end', async (t) => {
+  const content = `BEGIN-${'x'.repeat(20_000)}-END`
+  t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: RequestInit) => {
+    const sent = JSON.parse(String(init?.body)).content as string
+    assert.ok(sent.length <= 12_000)
+    assert.ok(sent.startsWith('BEGIN-'))
+    assert.ok(sent.endsWith('-END'))
+    return Response.json({ expression: '12_Serious' })
+  })
+  assert.equal(await resolveNoriReplyExpression({ content }, new AbortController().signal), '12_Serious')
+})
+
+test('a classification deadline preserves the reply even when the local service never responds', async (t) => {
+  const deadline = new AbortController()
+  const request = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', (milliseconds: number) => {
+    assert.equal(milliseconds, 6_000)
+    return deadline.signal
+  })
+  t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+  }))
+  const pending = resolveNoriReplyExpression({ content: 'Keep the completed reply.' }, request.signal)
+  deadline.abort(new DOMException('Classification timed out', 'TimeoutError'))
+  assert.equal(await pending, undefined)
+  assert.equal(request.signal.aborted, false)
+})
 
 function managed(t: TestContext, messages = initial.messages) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 })

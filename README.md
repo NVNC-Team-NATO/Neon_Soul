@@ -22,6 +22,9 @@ us know. Thank you.
 - **16 expressions:** choose an expression below the model, or use **Auto** to
   follow her replies. Automatic expressions fade back to the default after a
   short pause; manual selections stay until you change or reset them.
+  If Nori's reply omits expression metadata, a short additional request to the
+  selected DeepSeek model chooses her expression without rewriting the reply.
+  This fallback times out after six seconds and leaves the reply available.
   A newly shown compact head inherits the current live expression and its
   remaining display time. Opening it does not replay old or imported reactions.
 - **Expressive replies:** Nori can pair dialogue with detailed action paragraphs,
