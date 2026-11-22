@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
+    <title>Scan screen</title>
+    <link rel="stylesheet" href="pet-scan-overlay.css">
+    <script src="pet-scan-overlay.js" defer></script>
+  </head>
+  <body>
+    <main class="scan-surface" data-state="idle" aria-label="Screen selection">
+      <img id="snapshot" alt="" draggable="false">
+      <div class="scan-selection" hidden aria-hidden="true">
+        <span class="scan-corner top-left"></span>
+        <span class="scan-corner top-right"></span>
+        <span class="scan-corner bottom-left"></span>
+        <span class="scan-corner bottom-right"></span>
+        <span class="scan-sweep"></span>
+      </div>
+      <span class="scan-crosshair" aria-hidden="true"></span>
+      <div class="scan-toolbar">
+        <span id="scan-hint">Drag to select an area</span>
+        <button id="scan-cancel" type="button" aria-label="Cancel scan">Esc</button>
+      </div>
+    </main>
+  </body>
+</html>

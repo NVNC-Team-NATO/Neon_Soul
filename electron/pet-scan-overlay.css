@@ -1,0 +1,172 @@
+:root {
+  color-scheme: dark;
+  font: 13px/1.45 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --scan-shade: rgb(7 14 20 / 60%);
+  --scan-accent: #83dacb;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+.scan-surface {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+#snapshot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.scan-surface[data-state="idle"]::after {
+  position: absolute;
+  inset: 0;
+  background: var(--scan-shade);
+  pointer-events: none;
+  content: '';
+}
+
+.scan-selection {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid rgb(131 218 203 / 55%);
+  box-shadow: 0 0 0 200vmax var(--scan-shade);
+  pointer-events: none;
+}
+
+.scan-corner {
+  position: absolute;
+  box-sizing: border-box;
+  width: min(14px, 50%);
+  height: min(14px, 50%);
+  border: 2px solid var(--scan-accent);
+}
+
+.scan-corner.top-left {
+  top: -1px;
+  left: -1px;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.scan-corner.top-right {
+  top: -1px;
+  right: -1px;
+  border-left: 0;
+  border-bottom: 0;
+}
+
+.scan-corner.bottom-left {
+  bottom: -1px;
+  left: -1px;
+  border-top: 0;
+  border-right: 0;
+}
+
+.scan-corner.bottom-right {
+  bottom: -1px;
+  right: -1px;
+  border-top: 0;
+  border-left: 0;
+}
+
+.scan-toolbar {
+  position: absolute;
+  z-index: 1;
+  top: 20px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  transform: translateX(-50%);
+  padding: 5px 6px 5px 13px;
+  border: 1px solid rgb(131 218 203 / 28%);
+  border-radius: 8px;
+  background: #132328;
+  color: #daefed;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#scan-cancel {
+  border: 1px solid rgb(185 219 217 / 25%);
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: #21383e;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#scan-cancel:hover,
+#scan-cancel:focus-visible {
+  border-color: var(--scan-accent);
+  outline-color: var(--scan-accent);
+}
+
+.scan-surface[data-state="dragging"] .scan-toolbar,
+.scan-surface[data-state="scanning"] .scan-toolbar {
+  visibility: hidden;
+}
+
+.scan-surface[data-state="dragging"] { cursor: none; }
+
+.scan-crosshair {
+  display: none;
+  position: absolute;
+  width: 19px;
+  height: 19px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px #000);
+}
+
+.scan-surface[data-state="dragging"] .scan-crosshair { display: block; }
+
+.scan-crosshair::before,
+.scan-crosshair::after {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 100%;
+  height: 1px;
+  background: #dcfff8;
+  content: '';
+}
+
+.scan-crosshair::before { transform: translate(-50%, -50%); }
+.scan-crosshair::after { transform: translate(-50%, -50%) rotate(90deg); }
+
+.scan-sweep {
+  display: none;
+}
+
+.scan-surface[data-state="scanning"] .scan-sweep {
+  position: absolute;
+  display: block;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--scan-accent);
+  box-shadow: 0 0 9px rgb(131 218 203 / 50%);
+  animation: sweep 180ms linear both;
+}
+
+@keyframes sweep {
+  from { top: 0; opacity: 0; }
+  20% { opacity: 1; }
+  to { top: 100%; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-surface[data-state="scanning"] .scan-sweep { display: none; }
+}

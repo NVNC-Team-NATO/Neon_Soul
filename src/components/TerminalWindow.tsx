@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ShieldCheck, Square, Wrench } from 'lucide-react'
+import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ScanSearch, ShieldCheck, Square, Wrench } from 'lucide-react'
 import { runAgentTask, type AgentToolCall, type AgentTurn, type AgentReply } from '../agent'
 import { parseCompanionReply } from '../conversation-metadata'
 import { desktop } from '../desktop'
@@ -21,6 +21,8 @@ interface TerminalWindowProps {
 interface ActiveRequest extends PendingReply {
   turnId: string
 }
+
+type ScreenScan = { phase: 'selecting' } | { phase: 'analyzing' } | { phase: 'done' | 'error'; text: string }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -235,14 +237,18 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
   const [agentState, setAgentState] = useState<'checking' | 'ready' | 'missing' | 'offline'>('checking')
   const [errorMessage, setErrorMessage] = useState('')
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null)
+  const [screenScan, setScreenScan] = useState<ScreenScan | null>(null)
   const conversationRef = useRef<HTMLDivElement>(null)
   const nearBottomRef = useRef(true)
   const sendingRef = useRef(false)
   const activeRequestRef = useRef<ActiveRequest | null>(null)
+  const screenScanRequest = useRef<AbortController | null>(null)
   const messages = usePersonaStore((state) => state.messages)
   const currentPersona = usePersonaStore((state) => state.currentPersona)
   const addMessage = usePersonaStore((state) => state.addMessage)
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
+  const captureScreen = presentation === 'pet' ? window.neonSoulDesktop?.scanPetScreen : undefined
+  const scanBusy = screenScan?.phase === 'selecting' || screenScan?.phase === 'analyzing'
 
   useEffect(() => {
     const unsubscribe = usePersonaStore.subscribe((state) => {
@@ -263,11 +269,17 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
       unsubscribe()
       activeRequestRef.current?.aborter.abort()
       activeRequestRef.current = null
+      screenScanRequest.current?.abort()
     }
   }, [])
 
   useEffect(() => {
     const beforeViewChange = () => {
+      if (screenScanRequest.current) {
+        screenScanRequest.current.abort()
+        screenScanRequest.current = null
+        setScreenScan(null)
+      }
       if (!stopPendingReplyForViewChange(activeRequestRef, translate(locale, 'agentPartialReply'))) return
       sendingRef.current = false
       setAgentWorking(false)
@@ -323,13 +335,49 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
   useEffect(() => {
     const conversation = conversationRef.current
     if (conversation && (nearBottomRef.current || isSending)) conversation.scrollTop = conversation.scrollHeight
-  }, [messages, isSending, agentWorking, errorMessage, partialReply])
+  }, [messages, isSending, agentWorking, errorMessage, partialReply, screenScan])
 
   useEffect(() => {
     nearBottomRef.current = true
     const conversation = conversationRef.current
     if (conversation) conversation.scrollTop = conversation.scrollHeight
   }, [currentPersona.id])
+
+  const scanScreen = async () => {
+    if (!captureScreen || screenScanRequest.current) return
+    const aborter = new AbortController()
+    screenScanRequest.current = aborter
+    nearBottomRef.current = true
+    setScreenScan({ phase: 'selecting' })
+    try {
+      const capture = await captureScreen(locale)
+      if (aborter.signal.aborted) return
+      if (!capture) {
+        setScreenScan(screenScan)
+        return
+      }
+
+      setScreenScan({ phase: 'analyzing' })
+      const response = await fetch('/api/nori/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: capture.image, locale }),
+        signal: aborter.signal,
+      })
+      const result: unknown = await response.json()
+      aborter.signal.throwIfAborted()
+      if (response.ok && isRecord(result) && typeof result.content === 'string' && result.content.trim()) {
+        setScreenScan({ phase: 'done', text: result.content.trim() })
+      } else {
+        const detail = isRecord(result) && typeof result.error === 'string' ? result.error : t('petScanError')
+        setScreenScan({ phase: 'error', text: detail })
+      }
+    } catch {
+      if (!aborter.signal.aborted) setScreenScan({ phase: 'error', text: t('petScanError') })
+    } finally {
+      if (screenScanRequest.current === aborter) screenScanRequest.current = null
+    }
+  }
 
   const injectData = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -520,6 +568,14 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
             <span>{agentState === 'missing' ? t('agentSetupError') : errorMessage}</span>
           </div>
         )}
+        {screenScan && screenScan.phase !== 'selecting' && (
+          <article className="message message-construct">
+            <div className="message-body pet-scan-readout" data-phase={screenScan.phase}>
+              <div className="pet-scan-heading"><ScanSearch size={13} aria-hidden="true" /> {t('petScanReadout')}</div>
+              <p>{screenScan.phase === 'analyzing' ? t('petScanAnalyzing') : screenScan.text}</p>
+            </div>
+          </article>
+        )}
       </div>
       {presentation === 'pet' && composerAdornment}
       <form className="command-form" onSubmit={injectData}>
@@ -537,6 +593,20 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
           <button className="icon-button" type="button" aria-label={t('attachHologram')} disabled>
             <Paperclip size={17} />
           </button>
+          {captureScreen && (
+            <button
+              className="pet-scan-button"
+              type="button"
+              aria-label={t('petScanRegion')}
+              aria-busy={scanBusy}
+              title={t('petScanRegion')}
+              data-active={scanBusy}
+              disabled={scanBusy}
+              onClick={() => void scanScreen()}
+            >
+              <ScanSearch size={16} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          )}
           {isBusy ? (
             <button className="send-button" type="button" onClick={stopTask} aria-label={t('stopAgent')} title={t('stopAgent')}>
               <Square size={17} />

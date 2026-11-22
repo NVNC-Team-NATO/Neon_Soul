@@ -1,4 +1,5 @@
 import type { Persona, TerminalMessage } from './types'
+import type { Locale } from './i18n'
 
 export interface DesktopPetState {
   active: boolean
@@ -51,6 +52,7 @@ interface NeonSoulDesktop {
   onPetStateChanged?: (callback: (state: DesktopPetState) => void) => () => void
   onMemoryUpdated?: (callback: (state: PersistedMemoryState, context?: MemoryUpdateContext) => void) => () => void
   setPetMousePassthrough?: (ignore: boolean) => Promise<{ ignoring: boolean }>
+  scanPetScreen?: (locale: Locale) => Promise<{ image: string } | null>
 }
 
 export type WorkspacePermissionMode = 'ask' | 'full-access'

@@ -15,8 +15,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "test:nori": "node --import tsx --test tests/argnori.test.ts tests/canvas-resize.test.mjs tests/affinity-store.test.ts tests/conversation-metadata.test.ts tests/nori-character.test.ts tests/reply-motions.test.ts tests/roleplay-text.test.ts tests/nori-expression-runtime.test.ts tests/conversation-memory.test.ts tests/memory-clear.test.ts",
-    "test:agent": "node --import tsx --test tests/agent.test.ts tests/agent-api.test.ts tests/agent-permissions.test.ts tests/workspace-write.test.ts tests/workspace-permissions.test.ts tests/deepseek-settings.test.ts tests/nori-expression-api.test.ts",
-    "test:pet": "node --import tsx --test tests/desktop-pet.test.ts tests/desktop-pet-layout.test.ts tests/desktop-pet-memory.test.ts tests/pending-reply.test.ts"
+    "test:agent": "node --import tsx --test tests/agent.test.ts tests/agent-api.test.ts tests/agent-permissions.test.ts tests/workspace-write.test.ts tests/workspace-permissions.test.ts tests/deepseek-settings.test.ts tests/nori-expression-api.test.ts tests/nori-scan-api.test.ts",
+    "test:pet": "node --import tsx --test tests/desktop-pet.test.ts tests/desktop-pet-layout.test.ts tests/desktop-pet-memory.test.ts tests/pending-reply.test.ts tests/pet-scan.test.cjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.6",

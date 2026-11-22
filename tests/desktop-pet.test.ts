@@ -287,6 +287,7 @@ test('preload exposes flat pet and memory APIs with removable listeners and payl
   const renderer = Object.assign(new EventEmitter(), { invoke: async (channel: string, value: unknown) => { invokes.push({ channel, value }); return channel } })
   let bridge: Record<string, (...args: unknown[]) => unknown> = {}
   const context = createContext({
+    process: { platform: 'win32' },
     require: () => ({
       ipcRenderer: renderer,
       contextBridge: { exposeInMainWorld: (_name: string, value: typeof bridge) => { bridge = value } },
@@ -298,6 +299,8 @@ test('preload exposes flat pet and memory APIs with removable listeners and payl
   assert.equal(await bridge.getPetState(), 'pet:get-state')
   assert.equal(await bridge.setPetMousePassthrough(true), 'pet:set-mouse-passthrough')
   assert.deepEqual(invokes.at(-1), { channel: 'pet:set-mouse-passthrough', value: true })
+  assert.equal(await bridge.scanPetScreen('zh'), 'pet:scan-screen')
+  assert.deepEqual(invokes.at(-1), { channel: 'pet:scan-screen', value: 'zh' })
   for (const [method, channel] of [['onPetStateChanged', 'pet:state'], ['onMemoryUpdated', 'memory:updated'], ['onExportRequest', 'memory:export-request']]) {
     let received: unknown
     let metadata: unknown

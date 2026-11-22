@@ -144,6 +144,45 @@ html.desktop-pet-document #root {
 .terminal-panel-pet .command-input-row input { font: 12px "Space Grotesk", sans-serif; letter-spacing: 0; }
 .terminal-panel-pet .command-input-row input::placeholder { color: #a5c0b5; }
 .terminal-panel-pet .send-button { width: 29px; height: 29px; flex: 0 0 29px; border-radius: 50%; }
+.pet-scan-button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  color: #b5eadf;
+  background: transparent;
+  cursor: pointer;
+}
+.pet-scan-button:hover { background: #b5eadf20; color: #e6fff9; }
+.pet-scan-button:focus-visible { outline: 1px solid #80e9d8; outline-offset: 2px; }
+.pet-scan-button[data-active="true"] {
+  color: #112729;
+  background: linear-gradient(135deg, #4ee0c8, #9be8c8);
+  box-shadow: 0 2px 8px #4ee0c866;
+  cursor: progress;
+}
+.terminal-panel-pet .pet-scan-readout {
+  border: 1px solid #4ee0c86b;
+  border-radius: 5px 5px 5px 2px;
+  background: repeating-linear-gradient(0deg, #4ee0c80b 0 1px, transparent 1px 4px),
+    linear-gradient(160deg, #061618f5, #0b2422f5 57%, #061618f5);
+  box-shadow: 0 4px 18px #0006, 0 0 14px #4ee0c81c;
+}
+.pet-scan-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #4ee0c834;
+  color: #82e8d7;
+  font: 11px/1.35 ui-monospace, monospace;
+}
+.terminal-panel-pet .pet-scan-readout p { color: #b5f3e8; font-family: ui-monospace, monospace; }
+.terminal-panel-pet .pet-scan-readout[data-phase="error"] p { color: #f2c3a2; }
 .terminal-panel-pet .agent-progress { padding: 8px 10px; border-radius: 12px; background: #102526e8; font-size: 10px; }
 .terminal-panel-pet .agent-error { border-radius: 12px; background: #30261df5; font-size: 11px; }
 

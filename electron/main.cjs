@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } = require('electron')
+const { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { spawn } = require('node:child_process')
@@ -9,6 +9,7 @@ let runningServerPromise
 let mainWindow
 let tray
 let desktopPet
+let petScan
 let rendererBaseUrl
 let memoryCache
 let memoryLoaded = false
@@ -146,6 +147,11 @@ async function createWindow() {
     changed: (state) => broadcastToAppWindows('pet:state', state),
     occlusion: { onFallback: () => console.warn('Desktop pet occlusion is unavailable; keeping the always-on-top model visible.') },
   })
+  if (process.platform === 'win32') {
+    const { createPetScanController } = require('./pet-scan.cjs')
+    petScan?.cancel()
+    petScan = createPetScanController({ BrowserWindow, desktopCapturer, screen })
+  }
   await mainWindow.loadURL(rendererBaseUrl)
   createTray()
   globalShortcut.register('CommandOrControl+Shift+N', () => {
@@ -256,6 +262,19 @@ ipcMain.handle('pet:set-mouse-passthrough', (event, ignore) => {
   requireAppSender(event)
   return desktopPet.setMousePassthrough(event.sender, ignore)
 })
+ipcMain.handle('pet:scan-screen', (event, locale) => {
+  if (!petScan) throw new Error('Desktop pet screen scanning is available on Windows.')
+  const frame = event.senderFrame
+  if (!desktopPet.state().active || !frame || frame !== event.sender.mainFrame
+    || new URL(frame.url).origin !== new URL(rendererBaseUrl).origin
+    || !desktopPet.windows().some((window) => window.webContents === event.sender)) {
+    throw new Error('A screen scan must be started from the active desktop pet.')
+  }
+  return petScan.scan(event.sender, locale)
+})
+ipcMain.handle('pet-scan:frame', (event) => petScan?.getFrame(event))
+ipcMain.handle('pet-scan:ready', (event) => petScan?.showWhenReady(event))
+ipcMain.handle('pet-scan:finish', (event, selection) => petScan?.select(event, selection))
 
 ipcMain.handle('memory:load', currentMemory)
 ipcMain.handle('memory:save', (event, state) => saveMemory(state, event?.sender))
@@ -507,6 +526,7 @@ app.on('activate', () => {
 app.on('before-quit', (event) => {
   app.isQuitting = true
   if (!flushingQuit) {
+    petScan?.cancel()
     desktopPet?.dispose()
     globalShortcut.unregisterAll()
     apiServer?.close()

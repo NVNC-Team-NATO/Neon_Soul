@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('neonSoulDesktop', {
   exitPetMode: () => ipcRenderer.invoke('pet:exit'),
   getPetState: () => ipcRenderer.invoke('pet:get-state'),
   setPetMousePassthrough: (ignore) => ipcRenderer.invoke('pet:set-mouse-passthrough', ignore),
+  ...(process.platform === 'win32' ? { scanPetScreen: (locale) => ipcRenderer.invoke('pet:scan-screen', locale) } : {}),
   onPetStateChanged: (callback) => subscribe('pet:state', callback),
   onMemoryUpdated: (callback) => subscribe('memory:updated', callback),
   onExportRequest: (callback) => subscribe('memory:export-request', callback),
