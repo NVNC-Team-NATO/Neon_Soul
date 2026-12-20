@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
-  Activity, AudioLines, ChevronDown, CircleHelp, Command, Cpu, Database,
+  Activity, ArrowLeft, ArrowUpRight, AudioLines, ChevronDown, CircleHelp, Command, Cpu, Database, Orbit,
   Disc3, Download, Fingerprint, FolderOpen, Languages, Monitor, Plus, Radio, Settings2, Shield, Sparkles, Upload, Wifi,
 } from 'lucide-react'
 import { DeepSeekSettings } from './components/DeepSeekSettings'
@@ -30,6 +30,8 @@ const themeIcons: Record<PersonaTheme, string> = {
 }
 
 function App() {
+  const roomDialog = useRef<HTMLDialogElement>(null)
+  const [roomOpen, setRoomOpen] = useState(false)
   const [isInjectorOpen, setIsInjectorOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isMemorySettingsOpen, setIsMemorySettingsOpen] = useState(false)
@@ -231,6 +233,16 @@ function App() {
       } as React.CSSProperties}
     >
       <div className="ambient-glow" />
+      <dialog className="orbita" ref={roomDialog} aria-label="Orbita 02"
+        onCancel={(event) => event.preventDefault()} onClose={() => setRoomOpen(false)}>
+        <div className="orbita-bar">
+          <button type="button" onClick={() => roomDialog.current?.close()}>
+            <ArrowLeft size={16} /> {t('leaveRoom')}
+          </button>
+          <Orbit size={17} /> ORBITA 02
+        </div>
+        {roomOpen && <iframe title="Orbita 02" src="./Orbita.html" onLoad={(event) => event.currentTarget.focus()} />}
+      </dialog>
       <header className="topbar">
         <a className="brand" href="#" aria-label="NEON SOUL home">
           <span className="brand-mark"><Disc3 size={21} strokeWidth={1.6} /></span>
@@ -287,6 +299,16 @@ function App() {
           <div className="sidebar-heading"><span>{t('vault')}</span><span className="vault-count">0{personas.length}</span></div>
           <button className="inject-button" onClick={() => setIsInjectorOpen(true)}>
             <Plus size={16} /> {t('inject')} <Command size={13} />
+          </button>
+          <button className="room-entry" type="button" title={t('room') + ' · Orbita 02'}
+            aria-label={t('room') + ' · Orbita 02'} aria-haspopup="dialog"
+            onClick={() => {
+              setRoomOpen(true)
+              roomDialog.current?.showModal()
+            }}>
+            <Orbit size={21} />
+            <span>{t('room')}<small>ORBITA 02</small></span>
+            <ArrowUpRight size={15} />
           </button>
           <div className="persona-list">
             <div className="list-label">{t('entities')}</div>

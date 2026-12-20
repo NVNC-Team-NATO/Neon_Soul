@@ -558,3 +558,31 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 1px
   .app-shell .terminal-header-right { margin-left: auto; }
   .app-shell .terminal-header .section-kicker { display: none; }
 }
+
+.room-entry, .orbita-bar button {
+  display: flex; align-items: center; gap: 10px; cursor: pointer;
+  color: var(--accent); background: rgba(var(--accent-rgb), .055);
+  border: 1px solid rgba(var(--accent-rgb), .32);
+}
+.room-entry { flex: none; padding: 10px 12px; margin-top: 10px; font-size: 13px; text-align: left; }
+.room-entry small { display: block; margin-top: 3px; font: 10px monospace; letter-spacing: .14em; color: #aab3af; }
+.room-entry svg:last-child { margin-left: auto; }
+.room-entry:hover, .orbita-bar button:hover { background: rgba(var(--accent-rgb), .14); border-color: var(--accent); }
+.orbita {
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  padding: 0; margin: 0; border: 0; background: #101418;
+}
+.orbita[open] { display: flex; flex-direction: column; }
+.orbita-bar {
+  display: flex; align-items: center; gap: 9px; padding: 7px 16px;
+  color: #aab3af; font: 12px monospace; letter-spacing: .14em;
+}
+.orbita-bar button { margin-right: auto; padding: 6px 10px; font: 13px sans-serif; }
+.orbita iframe { width: 100%; flex: 1; min-height: 0; border: 0; }
+@media (max-width: 1200px) {
+  .room-entry { justify-content: center; width: 44px; height: 36px; padding: 0; }
+  .room-entry span, .room-entry svg:last-child { display: none; }
+}
+@media (max-width: 760px) {
+  .room-entry { margin-top: 0; }
+}

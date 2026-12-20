@@ -1,10 +1,19 @@
+import { execFileSync } from 'node:child_process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(), tailwindcss(),
+    {
+      name: 'build-orbita',
+      buildStart() {
+        execFileSync(process.execPath, ['Orbita-02/build.cjs', '--app'], { windowsHide: true })
+      },
+    },
+  ],
   server: {
     host: '127.0.0.1',
     strictPort: true,

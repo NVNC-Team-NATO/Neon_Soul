@@ -125,5 +125,6 @@ meshes[19]={name:'foliage'};
 const scripts=[finalRig,'const roomMeshes='+JSON.stringify(meshes)+';',...['navigation','motion','interaction','foliage','clock','renderer','game'].map(n=>source('src/'+n+'.js'))].join('\n').replace('/*@avatar-batches*/',()=>gpu);
 new Function('canvas',scripts);
 const html=source('src/game.html').replace('/*@style*/',()=>source('src/game.css')).replace('/*@game*/',()=>scripts);
-fs.writeFileSync(path.resolve(__dirname,'Orbita.html'),html);
+const output=process.argv.includes('--app')?'../public/Orbita.html':'Orbita.html';
+fs.writeFileSync(path.resolve(__dirname,output),html);
 console.log('Orbita.html',(Buffer.byteLength(html)/1048576).toFixed(2)+' MiB');
