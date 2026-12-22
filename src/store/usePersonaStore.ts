@@ -369,10 +369,10 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
     const relationship = currentPersona.id === noriPersona.id
       ? buildNoriRelationshipPrompt(profile.level)
       : SOUL_LINK_PROTOCOLS[profile.stage]
-    const prompt = `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nAffinity: ${profile.level}/100. Display name: 神经同步率 / Neural synchronization. SOUL_LINK protocol: ${profile.stage.toUpperCase()}. ${relationship}\n\n${currentPersona.id === 'nori' ? noriContext(messages, profile.level) : AFFINITY_PROTOCOL}`
+    const prompt = `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nAffinity: ${profile.level}/100. Display name: 神经同步率 / Neural synchronization. SOUL_LINK protocol: ${profile.stage.toUpperCase()}. ${relationship}`
     return currentPersona.id === noriPersona.id
-      ? `${prompt}\n\n${NORI_EMBODIMENT_PROTOCOL}\n\n${ARGNORI_EXPRESSION_PROTOCOL}`
-      : prompt
+      ? `${prompt}\n\n${NORI_EMBODIMENT_PROTOCOL}\n\n${ARGNORI_EXPRESSION_PROTOCOL}\n\n${noriContext(messages, profile.level)}`
+      : `${prompt}\n\n${AFFINITY_PROTOCOL}`
   },
   applyLiveState: (state) => {
     const current = get()

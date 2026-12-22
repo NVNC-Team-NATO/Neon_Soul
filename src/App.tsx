@@ -395,7 +395,7 @@ function App() {
                       </div>
                       <div className="sync-foot">
                         <span><Activity size={13} /> {soulLinkLabel(locale, getSoulLinkProfile(affinity).stage)}</span>
-                        <span>{t('affinityHint')}</span>
+                        <span>{currentPersona.id === 'nori' ? (locale === 'zh' ? '陪伴积累信任，兑现约定加深羁绊' : 'Build trust through shared moments and kept promises') : t('affinityHint')}</span>
                       </div>
                     </div>
                     {currentPersona.id === 'nori' && (

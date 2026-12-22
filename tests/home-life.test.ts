@@ -47,3 +47,12 @@ test('elapsed time reaches generator and a late result cannot undo clear', async
   assert.equal(await restarted.prompt(), '')
   restarted.stop()
 })
+
+test('daily plan is stable, and a brief absence is not a long reunion', async () => {
+  const { routine } = await import('../server/home-life.js')
+  const now = new Date(2026, 1, 3, 2).getTime()
+  assert.equal(routine(now,120).event, routine(now+36000000,90000).event)
+  assert.match(routine(now,120).reunion,/几分钟/)
+  assert.match(routine(now,259200).reunion,/久别/)
+  assert.match(routine(now,120).activity,/睡/)
+})

@@ -23,7 +23,8 @@ test('greetings and duplicates cannot award trust and fractions survive ordinary
 })
 
 test('major milestones require stronger evidence and risk is bounded',()=>{
-  const turns = [user('昨天说好陪你拼的那幅画，终于拼完了')]
+  const turns = [{ ...old, turnId:'before', tenths:0 },user('昨天说好陪你拼的那幅画，终于拼完了')]
+  assert.equal(assess(turns.slice(1),69,'shared').next,69)
   assert.equal(assess(turns,69,'care').next,69)
   assert.equal(assess(turns,69,'shared').next,72)
   assert.equal(assess(turns,99,'shared').next,100)
