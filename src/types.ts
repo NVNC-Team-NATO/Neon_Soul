@@ -51,6 +51,9 @@ export interface TerminalMessage {
   motion?: string
   /** Present only on a successfully completed AI reply. */
   turnId?: string
+  bond?: string
+  at?: number
+  tenths?: number
   /** Author persona, also stored on greetings and partial replies. */
   personaId?: string
 }

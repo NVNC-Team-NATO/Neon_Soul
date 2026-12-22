@@ -1,3 +1,4 @@
+import { isBond, type Bond } from './personas/nori-state'
 import { isExpressionName, type ExpressionName } from './live2d/expressions'
 import { isReplyMotion, type ReplyMotionName } from './live2d/reply-motions'
 
@@ -6,6 +7,7 @@ export interface CompanionReply {
   expression?: ExpressionName
   motion?: ReplyMotionName
   affinityDelta: 0 | 1
+  bond?: Bond
 }
 
 function isEscaped(text: string, index: number): boolean {
@@ -63,7 +65,7 @@ export function parseCompanionReply(text: string): CompanionReply {
 
   while (true) {
     // Also consume recognizable broken headers so control syntax never reaches the chat.
-    const header = /^\s*(\[\[(expression|affinity|motion)\b[^\r\n]*?(?:\]\]|\]|(?=\r?\n|$)))/i.exec(content)
+    const header = /^\s*(\[\[(expression|affinity|motion|bond)\b[^\r\n]*?(?:\]\]|\]|(?=\r?\n|$)))/i.exec(content)
     if (!header || isCodePosition(content, header[0].indexOf('[['))) break
     headers.push({ kind: header[2].toLowerCase(), raw: header[1] })
     content = content.slice(header[0].length)
@@ -72,7 +74,7 @@ export function parseCompanionReply(text: string): CompanionReply {
   let body = content
   const footers: typeof headers = []
   while (true) {
-    const footer = /\[\[(expression|affinity|motion)\b[^[\]\r\n]*(?:\]\]|\])?\s*$/i.exec(body)
+    const footer = /\[\[(expression|affinity|motion|bond)\b[^[\]\r\n]*(?:\]\]|\])?\s*$/i.exec(body)
     if (!footer || isEscaped(body, footer.index) || isCodePosition(body, footer.index) || isQuotedControl(body, footer.index)) break
     footers.unshift({ kind: footer[1].toLowerCase(), raw: footer[0].trimEnd() })
     body = body.slice(0, footer.index).trimEnd()
@@ -83,6 +85,7 @@ export function parseCompanionReply(text: string): CompanionReply {
   }
 
   let expression: ExpressionName | undefined
+  let bond: Bond | undefined
   let affinityHeaders = 0
   let positiveAffinity = false
   let motion: ReplyMotionName | undefined
@@ -91,8 +94,10 @@ export function parseCompanionReply(text: string): CompanionReply {
   for (const header of headers) {
     const value = (header.kind === 'expression'
       ? /^\[\[expression[ \t]*[:：]([^\]\r\n]*)\]\]$/i
-      : /^\[\[(?:affinity|motion)[:：]([^\]\r\n]*)\]\]$/i).exec(header.raw)?.[1]
-    if (header.kind === 'affinity') {
+      : /^\[\[(?:affinity|motion|bond)[:：]([^\]\r\n]*)\]\]$/i).exec(header.raw)?.[1]
+    if (header.kind === 'bond') {
+      if (isBond(value)) bond = value
+    } else if (header.kind === 'affinity') {
       affinityHeaders += 1
       // Normalize only fullwidth numeric punctuation; unsupported values still fail closed.
       const normalized = value?.replace(/[０-９＋]/g, (char) => char === '＋' ? '+' : String(char.charCodeAt(0) - 0xff10))
@@ -108,6 +113,7 @@ export function parseCompanionReply(text: string): CompanionReply {
 
   return {
     content: content.trim(),
+    ...(bond && headers.filter(h => h.kind === 'bond').length === 1 ? { bond } : {}),
     ...(expression === undefined ? {} : { expression }),
     ...(motionHeaders === 1 && motion !== undefined ? { motion } : {}),
     affinityDelta: affinityHeaders === 1 && positiveAffinity ? 1 : 0,

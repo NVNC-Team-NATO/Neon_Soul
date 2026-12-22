@@ -471,7 +471,7 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
         request.turnId,
         finalReply.content,
         agentStore.currentPersona.avatarType === 'argnori' ? expression : undefined,
-        finalReply.affinityDelta,
+        request.personaId === 'nori' ? finalReply.bond ?? 'ordinary' : finalReply.affinityDelta,
         request.personaId === 'nori' ? finalReply.motion : undefined,
       )
     } catch (error) {
