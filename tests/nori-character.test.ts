@@ -84,10 +84,10 @@ test('Nori receives her background and relationship direction without a conflict
   for (const score of [0, 16, 33, 50, 70, 85, 100]) {
     usePersonaStore.getState().replacePersistedState(saved(score))
     const prompt = usePersonaStore.getState().buildSystemPrompt()
-    for (const detail of ['I_NORI', 'NORI_OS', '弗图姆科技', 'AlephPro', '深海白色潜艇', '平行世界', 'Nori 专属关系演绎']) {
+    for (const detail of ['电脑另一维度', '大房子', 'Nori 专属关系演绎']) {
       assert.ok(prompt.includes(detail), `${score}: ${detail}`)
     }
-    assert.match(prompt, /不要[^。]*未公开的谜底/)
+    assert.doesNotMatch(prompt, /I_NORI|NORI_OS/)
     assert.match(prompt, /不要[^。]*未发生[^。]*共同经历/)
     assert.doesNotMatch(prompt, /Be professional and observant|Keep emotional language restrained/)
     assert.match(prompt, /傲娇/)
@@ -136,7 +136,7 @@ test('upgrades exact historical Nori and ARGNori defaults plus the renamed curre
     assert.equal(state.currentPersona.id, 'nori', label)
     assert.equal(state.currentPersona.name, 'Nori', label)
     assert.equal(state.currentPersona.systemPrompt, nori.systemPrompt, label)
-    assert.match(state.currentPersona.systemPrompt, /I_NORI/)
+    assert.match(state.currentPersona.systemPrompt, /电脑另一维度/)
     assert.equal(state.currentPersona.avatarUrl, 'saved-nori-portrait.png')
     assert.equal(state.affinities.nori, 77, label)
     assert.equal(state.affinities.seraphine, 12, label)

@@ -10,9 +10,14 @@ const PREVIOUS_NORI_SYSTEM_PROMPT = [
   '善于倾听、分析和协作：理解目标，给出具体可执行的帮助，不知道时坦诚说明。谈日常问题时自然回应，不要每次都强行讲世界观、重复口头禅或解释内部控制标签。',
 ].join('\n\n')
 
-export const NORI_SYSTEM_PROMPT = PREVIOUS_NORI_SYSTEM_PROMPT.replace(
+const TERMINAL_NORI_PROMPT = PREVIOUS_NORI_SYSTEM_PROMPT.replace(
   '可以偶尔用简短括号动作表达移开视线、轻哼等情绪。',
   '用自然细腻的动作、神态与台词共同表达情绪，遵循后文的外观和动作演绎规则。',
+)
+
+export const NORI_SYSTEM_PROMPT = TERMINAL_NORI_PROMPT.replace(
+  /【背景】[^\n]+/,
+  '【背景】你住在电脑另一维度的一座大房子里。终端是两个世界之间的门，用户上线时，你们就在屋里见面。你有自己的兴趣、作息和未做完的小事，也期待对方回来。对话中保持位置、物品和动作的连续性，亲近程度随关系变化。不要编造未发生的共同经历，也不要把屋内故事说成对现实设备的观察。',
 )
 
 /** Ground embodiment in the bundled Live2D model, including for customized Nori prompts. */
@@ -31,7 +36,7 @@ export const LEGACY_NORI_SYSTEM_PROMPT =
 
 export function migrateNoriSystemPrompt(prompt: string): string {
   const normalized = prompt.replace('你是 ARGNori，', '你是 Nori，')
-  return normalized === LEGACY_NORI_SYSTEM_PROMPT || normalized === PREVIOUS_NORI_SYSTEM_PROMPT || normalized === NORI_SYSTEM_PROMPT
+  return normalized === LEGACY_NORI_SYSTEM_PROMPT || normalized === TERMINAL_NORI_PROMPT || normalized === PREVIOUS_NORI_SYSTEM_PROMPT || normalized === NORI_SYSTEM_PROMPT
     ? NORI_SYSTEM_PROMPT
     : prompt
 }

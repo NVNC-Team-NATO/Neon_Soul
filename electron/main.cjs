@@ -4,6 +4,7 @@ const path = require('node:path')
 const { spawn } = require('node:child_process')
 const { pathToFileURL } = require('node:url')
 
+let homeLife
 let apiServer
 let runningServerPromise
 let mainWindow
@@ -36,11 +37,13 @@ async function startApiServer() {
   const serverModuleUrl = pathToFileURL(path.join(__dirname, '..', 'dist-server', 'server', 'index.js')).href
   const { startServer } = await import(serverModuleUrl)
   runningServerPromise = startServer({
+    lifeFile: path.join(app.getPath('userData'), 'nori-life.json'),
     port: isDevelopment ? 3001 : 0,
     webRoot: isDevelopment ? undefined : path.join(__dirname, '..', 'dist'),
     configPath,
   })
   const runningServer = await runningServerPromise
+  homeLife = runningServer.life
   apiServer = runningServer.server
   return runningServer
 }
@@ -220,6 +223,10 @@ function saveMemory(state, sender, kind = 'live') {
     } catch (error) {
       await fs.unlink(temporaryPath).catch(() => {})
       throw error
+    }
+    if (snapshot.memoryClearId && snapshot.memoryClearId !== previous?.memoryClearId &&
+        /^MEMORY CLEARED \/\/ (ALL PERSONAS|NORI)$/.test(snapshot.systemLogs?.find(line => line.startsWith('MEMORY CLEARED // ')))) {
+      homeLife?.clear()
     }
     memoryCache = snapshot
     memoryLoaded = true
@@ -529,6 +536,7 @@ app.on('before-quit', (event) => {
     petScan?.cancel()
     desktopPet?.dispose()
     globalShortcut.unregisterAll()
+    homeLife?.stop()
     apiServer?.close()
   }
   if (memoryWritesPending > 0) {
