@@ -170,8 +170,8 @@ test('preserves customized Nori prompts byte for byte instead of overwriting sim
 test('fresh Nori uses a guarded greeting and first-visit greetings reflect saved affinity without awarding points', () => {
   assert.equal(initial.currentPersona.id, 'nori')
   const firstGreeting = initial.messages.find(({ sender }) => sender === 'construct')?.content ?? ''
-  assert.match(firstGreeting, /哼|笨蛋/)
-  assert.match(firstGreeting, /才不是|别误会/)
+  assert.match(firstGreeting, /抱枕/)
+  assert.match(firstGreeting, /敲门/)
   assert.doesNotMatch(firstGreeting, /杂鱼|Signal acquired/)
 
   for (const [score] of boundaries) {
@@ -184,8 +184,8 @@ test('fresh Nori uses a guarded greeting and first-visit greetings reflect saved
     assert.equal(state.messages[0].sender, 'construct')
     const greeting = state.messages[0].content
     if (score < 33) {
-      assert.match(greeting, /哼/)
-      assert.match(greeting, /才不是|别误会/)
+      assert.match(greeting, /敲门/)
+      assert.match(greeting, score === 0 ? /我叫 Nori/ : /又来啦/)
       assert.doesNotMatch(greeting, /杂鱼/)
     } else if (score < 70) {
       assert.match(greeting, /顺手|别误会/)
@@ -314,4 +314,12 @@ test('new greetings include complete action paragraphs and known author identity
     assert.equal(Object.hasOwn(message, 'turnId'), false)
     assert.equal(usePersonaStore.getState().affinities.nori, score)
   }
+})
+
+test('first contact introduces Nori and invites a name without assuming familiarity', () => {
+  const opening = initial.messages[0]
+  assert.equal(opening.personaId, 'nori')
+  assert.match(opening.content, /我叫 Nori/)
+  assert.match(opening.content, /我该怎么称呼你/)
+  assert.doesNotMatch(opening.content, /回来|又来|任务|连接恢复/)
 })

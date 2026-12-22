@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ScanSearch, ShieldCheck, Square, Wrench } from 'lucide-react'
 import { runAgentTask, type AgentToolCall, type AgentTurn, type AgentReply } from '../agent'
 import { parseCompanionReply } from '../conversation-metadata'
@@ -6,6 +6,7 @@ import { desktop } from '../desktop'
 import { isNoriConstructMessage } from '../nori-narrative'
 import { resolveNoriReplyExpression } from '../nori-reply-expression'
 import { saveIncompleteReply, stopPendingReplyForViewChange, type PendingReply } from '../pending-reply'
+import { noriGreeting } from '../personas/nori'
 import { usePersonaStore } from '../store/usePersonaStore'
 import { translate, type Locale } from '../i18n'
 import type { Persona, TerminalMessage } from '../types'
@@ -243,8 +244,17 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
   const sendingRef = useRef(false)
   const activeRequestRef = useRef<ActiveRequest | null>(null)
   const screenScanRequest = useRef<AbortController | null>(null)
-  const messages = usePersonaStore((state) => state.messages)
+  const savedMessages = usePersonaStore((state) => state.messages)
   const currentPersona = usePersonaStore((state) => state.currentPersona)
+  const noriScore = usePersonaStore((state) => state.affinities.nori ?? 0)
+  // Preview a fresh introduction without repopulating a cleared vault until the user replies.
+  const messages = useMemo<TerminalMessage[]>(() => {
+    if (savedMessages.length || currentPersona.id !== 'nori') return savedMessages
+    return [{
+      id: 'nori-opening', personaId: 'nori', sender: 'construct', content: noriGreeting(noriScore),
+      time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+    }]
+  }, [savedMessages, currentPersona.id, noriScore])
   const addMessage = usePersonaStore((state) => state.addMessage)
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
   const captureScreen = presentation === 'pet' ? window.neonSoulDesktop?.scanPetScreen : undefined
@@ -414,6 +424,9 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
     setPartialReply('')
     setErrorMessage('')
 
+    if (request.personaId === 'nori' && !usePersonaStore.getState().messages.length) {
+      addMessage('construct', noriGreeting(noriScore))
+    }
     const history: AgentTurn[] = usePersonaStore.getState().messages.map(({ sender, content }) => ({
       role: sender === 'operator' ? 'user' : 'assistant',
       content,
