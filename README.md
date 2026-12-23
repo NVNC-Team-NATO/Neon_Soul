@@ -97,12 +97,24 @@ Choose **Desktop pet / 桌宠模式** in the top bar to bring Nori onto your des
 In Electron, her Live2D model and chat float above your other windows. The
 browser offers an in-page preview.
 
-![Desktop pet preview with Nori pouting and asking for a rematch in Chinese](docs/images/nori-pet.png)
+**Compact view on Windows** appears automatically when another topmost window
+covers Nori. Her live portrait peeks over the input so you can see her
+expression while you chat. Move the covering window away to return to the
+full-body view.
+
+<img src="docs/images/nori-pet-compact.png" width="384" alt="Nori pouting above the chat input and demanding a rematch in compact view">
 
 *Sample dialogue with Nori’s angry expression, shown against a dark backdrop.*
 
 > **You** — Oops, my hand slipped. I won again.<br>
 > **Nori** — You dummy! Your hand slipped into a ten-hit combo?! One more round. I pick the map!
+
+<details>
+<summary>See the full-body desktop pet</summary>
+
+![Full-body Nori beside the same chat](docs/images/nori-pet.png)
+
+</details>
 
 | What you can do | How it works |
 | --- | --- |
@@ -110,7 +122,6 @@ browser offers an in-page preview.
 | Pat her head | Stroke her head left and right for about a second while she’s awake. |
 | Keep chatting | Use the bottom-right chat. Your conversation and synchronization carry over, and Nori reacts with expressions and gestures. |
 | Ask about your screen | In Electron, click the scan icon beside the input and drag over a region. The selected image goes to DeepSeek Flash for analysis. The result appears above the input. |
-| Get a compact view | On Windows, a small live portrait appears by the input when another topmost window covers Nori. It disappears when she’s visible again. |
 | Return to the main window | Right-click the chat or press **Shift+F10** there, then choose **Return to normal view / 返回正常页面**. You can also use the tray or **Ctrl+Shift+N**. |
 
 Pet mode starts only when you select it. Switching views during a reply stops
