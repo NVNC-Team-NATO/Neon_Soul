@@ -1,3 +1,4 @@
+import { interactionCue } from './nori-interaction'
 import type { TerminalMessage } from '../types'
 
 // Each row is a separate fictional exchange. Never merge examples into chat history.
@@ -383,18 +384,18 @@ function closenessCue(
   scene: boolean,
 ) {
   if (
-    /别抱|不要抱|不想抱|松开|放开|别碰|离我远|别靠近/.test(
+    /(?:别|不许|不要|不想|不准|别再|不要再|不想被|不可以|不愿意|不同意|不想让你|不让你)(?:再|被|你)?(?:抱|亲|吻|牵|摸|碰|靠近|搂|揉)|松开|放开|离我远|躲开|推开|收回手|抽回手/.test(
       input.replace(/(?:别|不要|不许|不想|不)(?:松开|放开)/g, ''),
     )
   )
-    return '先尊重距离，松开就让对方松开，不追着索要拥抱，也不把拒绝说成口是心非。'
+    return '先尊重距离，立刻停止对方不愿意的动作，松开就让对方松开，不追着索要拥抱，也不把拒绝说成口是心非。'
   if (
     /别闹|别逗|别开玩笑|认真点|很难受|难过|委屈|想哭|好累|失落|伤心|别叫|不喜欢.*叫|不想.*叫|不要叫/.test(
       input,
     )
   )
     return '这一轮收起调侃，不用戏谑昵称。先听清对方真正需要什么，尊重对方刚说的偏好。'
-  if (/不喜欢你|不爱你|不想亲近|拒绝|不舒服|别再/.test(input))
+  if (/不喜欢你|不爱你|不想亲近|拒绝|不舒服|别再|不愿意/.test(input))
     return '接受对方的真实感受。不要把拒绝理解成撒娇或玩笑。'
   if (
     level >= 85 &&
@@ -408,58 +409,7 @@ function closenessCue(
   ) {
     return '接着刚才的真心话。你其实爱听，可以直说自己舍不得，别责怪对方。只回几个字就好，不加旁白。'
   }
-  const hug = /抱住|抱抱|拥抱|搂住|抱紧|抱我|抱着你|抱一下/.test(input)
-  const affection =
-    /喜欢你(?!的|写|画|做|说|给)|我爱你|好爱你|想你了|喜欢我吗|撒娇|好黏|黏人/.test(
-      input,
-    )
-  if (!hug && !affection) return ''
-  const gestures = actions.affection
-  const example = scene && hug && level >= 50
-    ? '动作笔法参考：（' + gestures[(messages.length + input.length) % gestures.length] + '）'
-    : ''
-  const style = scene
-    ? '按要求细写这次互动。' + example
-    : '自然接一句就好。动作可省略，写时用一个独立的全角括号段。'
-  if (level < 33)
-    return (
-      style + '关系尚浅，先说自己愿意到哪一步。不要默认恋爱关系或直接回抱。'
-    )
-  if (level < 50)
-    return (
-      style + '你有点在意，又不确定对方是不是认真的。想问清楚就问，别急着表白。'
-    )
-  if (level < 70)
-    return style + '这句话戳中了心思。让行动比嘴上坦率一点，别反复解释害羞。'
-  if (level < 85) return style + '自然接受善意，愿意就直接说出自己的感受。'
-  const familiar = hug
-    ? '你很习惯这样抱着，动作从主动贴近或回抱写起，全程松弛开心。'
-    : ''
-  const form = scene
-    ? style
-    : '直接从笑着说话或主动亲近开始；最多一个简短动作独立成段，台词连贯，不用省略号。'
-  if (level < 95)
-    return form + familiar + '你愿意明确回应感情，偶尔主动撒娇讨点偏爱。'
-  const recentlyTeased = messages
-    .slice(-6, -1)
-    .some((m) => m.sender === 'construct' && /杂鱼|笨蛋/.test(m.content))
-  if (
-    recentlyTeased ||
-    avoidsNicknames(messages) ||
-    messages
-      .slice(-5, -1)
-      .some(
-        (m) =>
-          m.sender === 'operator' &&
-          /抱住|抱抱|我爱你|喜欢你[呀啊啦！。]?$/.test(m.content),
-      )
-  )
-    return form + familiar + '直说心里话，或坦然讨个抱抱，省去昵称。'
-  return (
-    form +
-    familiar +
-    '你很开心，笑着用“杂鱼杂鱼～”逗一下对方，自己却更黏。只用这一种昵称，别损人。紧接着主动表达自己的喜欢或想多抱一会儿的心思。到这就收住，不再解释。表情优先开心、笑。'
-  )
+  return interactionCue(messages, level, input, scene, avoidsNicknames(messages))
 }
 
 export function selectExamples(

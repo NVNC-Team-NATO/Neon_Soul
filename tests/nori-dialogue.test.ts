@@ -85,7 +85,7 @@ test('a request for quiet is never scored as care or used to start new conversat
 })
 
 test('secure affection adapts to closeness, nickname preferences and recent teasing', () => {
-  const hug = user('我真的喜欢你呀（抱住）')
+  const hug = { ...user('我真的喜欢你呀（抱住）'), id: '0' }
   assert.match(selectExamples([hug], 5), /关系尚浅/)
   assert.match(selectExamples([hug], 45), /问清楚/)
   assert.match(selectExamples([hug], 65), /行动比嘴上坦率/)
@@ -118,4 +118,53 @@ test('reassurance, consent and follow-up take priority over teasing', () => {
     /爱听/,
   )
   assert.doesNotMatch(selectExamples([user('我喜欢你的画')], 95), /杂鱼杂鱼/)
+})
+
+test('all seven stages give different directions for each gesture', () => {
+  for (const input of ['（亲）', '(牵手)', '（摸摸头）', '（抱住）']) {
+    const cues = [5, 20, 45, 65, 75, 90, 95].map((score) =>
+      selectExamples([user(input)], score),
+    )
+    assert.equal(new Set(cues).size, 7)
+    for (const cue of cues) assert.match(cue, /本轮互动/)
+  }
+  assert.match(selectExamples([user('（亲）')], 45), /认真还是玩笑/)
+  assert.match(selectExamples([user('（牵起你的手）')], 65), /回握/)
+  assert.match(selectExamples([user('（摸摸头）')], 75), /力度/)
+  assert.match(selectExamples([user('（亲）')], 95), /回亲/)
+})
+
+test('a single turn keeps its style across retries and recent teasing overrides nickname selection', () => {
+  const chat = { ...user('（抱住）'), id: '0' }
+  const samples = Array.from({ length: 16 }, (_, i) =>
+    selectExamples([{ ...chat, id: String.fromCharCode(48 + i) }], 100),
+  )
+  assert.equal(samples.filter((x) => x.includes('杂鱼杂鱼')).length, 4)
+  assert.equal(selectExamples([chat], 100), samples[0])
+  for (const prior of ['杂鱼杂鱼～', '笨蛋']) {
+    assert.doesNotMatch(
+      selectExamples([reply(prior), user('嗯'), reply('怎么啦'), chat], 100),
+      /杂鱼杂鱼/,
+    )
+  }
+})
+
+test('do not turn refusals, distress or unrelated words into playful contact', () => {
+  for (const input of [
+    '不要亲我',
+    '别再牵我的手',
+    '不想被摸头',
+    '别再抱了',
+    '（抽回手）',
+    '今天好难过，抱抱我',
+    '亲戚来了',
+    '父亲我想你了这句怎么翻译',
+    '摸头杀是什么意思',
+    '我想亲自做饭',
+  ]) {
+    assert.doesNotMatch(
+      selectExamples([{ ...user(input), id: '0' }], 100),
+      /本轮互动|杂鱼杂鱼/,
+    )
+  }
 })
