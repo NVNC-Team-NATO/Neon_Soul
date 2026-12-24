@@ -319,8 +319,8 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       const result = personaId === 'nori' && typeof affinityDelta === 'string'
         ? assess(state.messages, previous, affinityDelta) : undefined
       const next = result?.next ?? Math.min(100, previous + (affinityDelta === 1 ? 1 : 0))
-      const previousProfile = getSoulLinkProfile(previous)
-      const nextProfile = getSoulLinkProfile(next)
+      const previousProfile = getSoulLinkProfile(previous, personaId)
+      const nextProfile = getSoulLinkProfile(next, personaId)
       const message = {
         ...makeMessage('construct', content, expression, personaId), turnId,
         ...result?.details,
@@ -365,10 +365,10 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
   },
   buildSystemPrompt: () => {
     const { currentPersona, affinities, messages } = get()
-    const profile = getSoulLinkProfile(affinities[currentPersona.id] ?? 0)
+    const profile = getSoulLinkProfile(affinities[currentPersona.id] ?? 0, currentPersona.id)
     const relationship = currentPersona.id === noriPersona.id
       ? buildNoriRelationshipPrompt(profile.level)
-      : SOUL_LINK_PROTOCOLS[profile.stage]
+      : SOUL_LINK_PROTOCOLS[profile.stage === 'inseparable' ? 'soulLinked' : profile.stage]
     const prompt = `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nAffinity: ${profile.level}/100. Display name: 神经同步率 / Neural synchronization. SOUL_LINK protocol: ${profile.stage.toUpperCase()}. ${relationship}`
     return currentPersona.id === noriPersona.id
       ? `${prompt}\n\n${NORI_EMBODIMENT_PROTOCOL}\n\n${ARGNORI_EXPRESSION_PROTOCOL}\n\n${noriContext(messages, profile.level)}`

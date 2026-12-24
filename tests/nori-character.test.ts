@@ -25,7 +25,7 @@ const boundaries: [number, SoulLinkStage][] = [
   [33, 'trustHandshake'], [49, 'trustHandshake'],
   [50, 'neuralResonance'], [69, 'neuralResonance'],
   [70, 'ghostProtocol'], [84, 'ghostProtocol'],
-  [85, 'soulLinked'], [100, 'soulLinked'],
+  [85, 'soulLinked'], [94, 'soulLinked'], [95, 'inseparable'], [100, 'inseparable'],
 ]
 
 afterEach(() => usePersonaStore.setState(initial, true))
@@ -45,7 +45,7 @@ function saved(score: number, overrides: Partial<PersistedMemoryState> = {}): Pe
   }
 }
 
-test('Nori switches relationship direction at all six advertised stage boundaries', () => {
+test('Nori switches relationship direction at all seven relationship stages', () => {
   for (const [score, stage] of boundaries) {
     usePersonaStore.getState().replacePersistedState(saved(score))
     const prompt = usePersonaStore.getState().buildSystemPrompt()
@@ -322,4 +322,14 @@ test('first contact introduces Nori and invites a name without assuming familiar
   assert.match(opening.content, /我叫 Nori/)
   assert.match(opening.content, /我该怎么称呼你/)
   assert.doesNotMatch(opening.content, /回来|又来|任务|连接恢复/)
+})
+
+test('95 unlocks a Nori-only stage without changing the other personas', async () => {
+  const { getSoulLinkProfile } = await import('../src/types.ts')
+  const { soulLinkLabel, systemLogLabel } = await import('../src/i18n.ts')
+  assert.equal(getSoulLinkProfile(94, 'nori').stage,'soulLinked')
+  assert.equal(getSoulLinkProfile(95, 'nori').stage,'inseparable')
+  assert.equal(getSoulLinkProfile(100, 'seraphine').stage,'soulLinked')
+  assert.equal(soulLinkLabel('zh','inseparable'),'亲密无间')
+  assert.match(systemLogLabel('zh','SOUL_LINK // INSEPARABLE'), /亲密无间/)
 })

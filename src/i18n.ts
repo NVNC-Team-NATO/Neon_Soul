@@ -119,6 +119,7 @@ const translations = {
     soulLinkNeuralResonance: 'Trusted',
     soulLinkGhostProtocol: 'Close',
     soulLinkSoulLinked: 'In sync',
+    soulLinkInseparable: 'Inseparable',
     selectWorkspace: 'CHANGE PROJECT',
     workspaceSelected: 'LOCAL FILES READY',
     apiSettingsTitle: 'DeepSeek connection',
@@ -272,6 +273,7 @@ const translations = {
     soulLinkNeuralResonance: '信任',
     soulLinkGhostProtocol: '亲近',
     soulLinkSoulLinked: '默契',
+    soulLinkInseparable: '亲密无间',
     selectWorkspace: '切换项目',
     workspaceSelected: '本地文件已就绪',
     apiSettingsTitle: 'DeepSeek 接入设置',
@@ -332,6 +334,7 @@ export function soulLinkLabel(locale: Locale, stage: import('./types').SoulLinkS
     neuralResonance: 'soulLinkNeuralResonance',
     ghostProtocol: 'soulLinkGhostProtocol',
     soulLinked: 'soulLinkSoulLinked',
+    inseparable: 'soulLinkInseparable',
   } as const
   return translate(locale, labels[stage])
 }
@@ -376,6 +379,7 @@ export function systemLogLabel(locale: Locale, entry: string): string {
       NEURALRESONANCE: 'neuralResonance',
       GHOSTPROTOCOL: 'ghostProtocol',
       SOULLINKED: 'soulLinked',
+      INSEPARABLE: 'inseparable',
     } as const
     const stage = stages[entry.slice(13) as keyof typeof stages]
     return stage ? `${synchronization} // ${soulLinkLabel(locale, stage)}` : entry

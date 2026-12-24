@@ -387,14 +387,14 @@ function App() {
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={affinity}
-                        aria-valuetext={`${affinity}% · ${soulLinkLabel(locale, getSoulLinkProfile(affinity).stage)}`}
+                        aria-valuetext={`${affinity}% · ${soulLinkLabel(locale, getSoulLinkProfile(affinity, currentPersona.id).stage)}`}
                       >
                         {Array.from({ length: 6 }, (_, index) => (
                           <span aria-hidden="true" className={index < Math.ceil(affinity / 100 * 6) ? 'active' : ''} key={index} />
                         ))}
                       </div>
                       <div className="sync-foot">
-                        <span><Activity size={13} /> {soulLinkLabel(locale, getSoulLinkProfile(affinity).stage)}</span>
+                        <span><Activity size={13} /> {soulLinkLabel(locale, getSoulLinkProfile(affinity, currentPersona.id).stage)}</span>
                         <span>{currentPersona.id === 'nori' ? (locale === 'zh' ? '陪伴积累信任，兑现约定加深羁绊' : 'Build trust through shared moments and kept promises') : t('affinityHint')}</span>
                       </div>
                     </div>

@@ -6,19 +6,21 @@ export type SoulLinkStage =
   | 'neuralResonance'
   | 'ghostProtocol'
   | 'soulLinked'
+  | 'inseparable'
 
 export interface SoulLinkProfile {
   stage: SoulLinkStage
   level: number
 }
 
-export function getSoulLinkProfile(value: number): SoulLinkProfile {
+export function getSoulLinkProfile(value: number, personaId?: string): SoulLinkProfile {
   const level = Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 0
   if (level < 16) return { stage: 'coldBoot', level }
   if (level < 33) return { stage: 'signalAcquired', level }
   if (level < 50) return { stage: 'trustHandshake', level }
   if (level < 70) return { stage: 'neuralResonance', level }
   if (level < 85) return { stage: 'ghostProtocol', level }
+  if (personaId === 'nori' && level >= 95) return { stage: 'inseparable', level }
   return { stage: 'soulLinked', level }
 }
 

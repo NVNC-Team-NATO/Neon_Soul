@@ -83,3 +83,39 @@ test('a request for quiet is never scored as care or used to start new conversat
   assert.doesNotMatch(selectExamples(chat, 75), /例 /)
   assert.equal(assess(chat, 42, 'care').next, 42)
 })
+
+test('secure affection adapts to closeness, nickname preferences and recent teasing', () => {
+  const hug = user('我真的喜欢你呀（抱住）')
+  assert.match(selectExamples([hug], 5), /关系尚浅/)
+  assert.match(selectExamples([hug], 45), /问清楚/)
+  assert.match(selectExamples([hug], 65), /行动比嘴上坦率/)
+  assert.match(selectExamples([hug], 85), /主动撒娇/)
+  assert.match(selectExamples([hug], 95), /杂鱼杂鱼/)
+  assert.doesNotMatch(selectExamples([reply('杂鱼～'), hug], 100), /杂鱼杂鱼/)
+  const stop = user('不要叫我杂鱼')
+  assert.doesNotMatch(selectExamples([stop, hug], 100), /杂鱼杂鱼/)
+  assert.match(
+    selectExamples([stop, reply('好'), user('可以叫我杂鱼了'), hug], 100),
+    /杂鱼杂鱼/,
+  )
+  assert.equal(assess([hug], 95, 'care').next, 95)
+})
+test('reassurance, consent and follow-up take priority over teasing', () => {
+  for (const line of [
+    '今天好难过，抱抱我',
+    '别抱了',
+    '松开手',
+    '不喜欢你',
+    '别开玩笑了',
+  ]) {
+    assert.doesNotMatch(selectExamples([user(line)], 100), /杂鱼杂鱼|主动抱紧/)
+  }
+  assert.match(
+    selectExamples(
+      [user('我喜欢你'), reply('我知道呀'), user('那我以后不说了')],
+      100,
+    ),
+    /爱听/,
+  )
+  assert.doesNotMatch(selectExamples([user('我喜欢你的画')], 95), /杂鱼杂鱼/)
+})
