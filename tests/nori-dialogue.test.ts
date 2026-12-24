@@ -1,0 +1,85 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  dialogue,
+  actions,
+  selectExamples,
+} from '../src/personas/nori-dialogue.ts'
+import { assess, noriContext } from '../src/personas/nori-state.ts'
+import type { TerminalMessage } from '../src/types.ts'
+
+const user = (content: string): TerminalMessage => ({
+  id: '1',
+  time: '',
+  sender: 'operator',
+  content,
+})
+const reply = (content: string): TerminalMessage => ({
+  ...user(content),
+  sender: 'construct',
+  personaId: 'nori',
+})
+test('sample library contains distinct pairs and scenes, with no control tags', () => {
+  const pairs = Object.values(dialogue).flat()
+  assert.equal(new Set(pairs).size, 204)
+  assert.equal(new Set(Object.values(actions).flat()).size, 50)
+  for (const group of Object.values(dialogue)) assert.equal(group.length, 12)
+  for (const pair of pairs) assert.match(pair, /^[^|[]+\|[^|[]+$/)
+})
+test('game context carries through teasing, but not through a change of subject', () => {
+  const recent = [user('你输了'), reply('我还没反应过来呢')]
+  const follow = selectExamples([...recent, user('笨蛋')], 45)
+  assert.match(follow, /上一句/)
+  assert.doesNotMatch(follow, /例 /)
+  const examples = selectExamples([...recent, user('这局怎么输了')], 45)
+  assert.ok(
+    dialogue.game.some((row) => examples.includes(row.replace('|', ' → '))),
+  )
+  assert.equal(examples.split('\n例 ').length, 4)
+  assert.doesNotMatch(
+    selectExamples([...recent, user('今天好累')], 45),
+    /游戏|难度|输|赢|手柄/,
+  )
+  for (const input of [
+    '帮我写游戏代码',
+    'hello',
+    '翻译这句笨蛋',
+    'API 怎么用',
+    '数据库报错',
+    '这段话讲的是什么',
+  ]) {
+    assert.equal(selectExamples([...recent, user(input)], 45), '')
+  }
+})
+test('examples respect closeness, exclude identical lines, and only model gestures on request', () => {
+  for (const level of [0, 20, 33, 50, 70, 100]) {
+    const text = selectExamples([user('想我没')], level)
+    assert.doesNotMatch(text, /动作笔法|想我没 →/)
+    assert.ok(text.length < 280)
+    const start = level >= 70 ? 8 : level >= 33 ? 4 : 0
+    assert.ok(
+      dialogue.affection
+        .slice(start, start + 4)
+        .some((row) => text.includes(row.replace('|', ' → '))),
+    )
+  }
+  assert.match(selectExamples([user('抱抱，详细描写')], 80), /动作笔法/)
+  assert.doesNotMatch(
+    selectExamples([reply('干嘛。'), user('你个笨蛋')], 0),
+    /→ 干嘛。/,
+  )
+})
+test('only recent mood affects selection and the prompt has no stale stock example', () => {
+  const chat = [
+    { ...reply('嗯'), at: 100, expression: '03_Angry' },
+    user('笨蛋'),
+  ]
+  assert.notEqual(noriContext(chat, 30, 200), noriContext(chat, 30, 1500000))
+  assert.doesNotMatch(noriContext(chat, 30, 200), /你坐那边吧/)
+})
+
+test('a request for quiet is never scored as care or used to start new conversation', () => {
+  const chat = [user('今天好累，先别说话了')]
+  assert.doesNotMatch(selectExamples(chat, 75), /例 /)
+  assert.equal(assess(chat, 42, 'care').next, 42)
+})
