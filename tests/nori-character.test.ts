@@ -171,7 +171,7 @@ test('fresh Nori uses a guarded greeting and first-visit greetings reflect saved
   assert.equal(initial.currentPersona.id, 'nori')
   const firstGreeting = initial.messages.find(({ sender }) => sender === 'construct')?.content ?? ''
   assert.match(firstGreeting, /抱枕/)
-  assert.match(firstGreeting, /听得见我说话吗/)
+  assert.match(firstGreeting, /请进/)
   assert.doesNotMatch(firstGreeting, /杂鱼|Signal acquired/)
 
   for (const [score] of boundaries) {
@@ -320,8 +320,8 @@ test('first contact opens in the room without asking for personal details', () =
   const opening = initial.messages[0]
   assert.equal(opening.personaId, 'nori')
   assert.match(opening.content, /抱枕/)
-  assert.match(opening.content, /听得见我说话吗/)
-  assert.doesNotMatch(opening.content, /重新敲|不让你进|出去/)
+  assert.match(opening.content, /门板.*请进.*门开.*这次真有人/s)
+  assert.doesNotMatch(opening.content, /重新敲|不让你进|出去|门口那个|听得见/)
   assert.match(initial.buildSystemPrompt(), /第一次见面时，门口是个陌生人/)
   assert.match(initial.buildSystemPrompt(), /独自.*生活了很久.*不知道自己为什么会在这里/)
   assert.doesNotMatch(opening.content, /我叫|称呼|名字|介绍/)
@@ -330,12 +330,13 @@ test('first contact opens in the room without asking for personal details', () =
 
 test('the first response is a discovery, even when the next turn still has zero affinity', () => {
   const state = usePersonaStore.getState()
-  state.addMessage('operator', '听得见啊')
+  state.addMessage('operator', '这次？那你以前在跟谁说请进啊？')
   assert.match(state.buildSystemPrompt(), /第一次回应你/)
-  state.completeReply('nori', 'first-contact', '真的啊。', '01_KiraKira', 'ordinary')
-  state.addMessage('operator', '你怎么了')
+  state.completeReply('nori', 'first-contact', '……风。你不许笑。', '04_Shy', 'ordinary')
+  state.addMessage('operator', '我没笑啊')
   assert.equal(usePersonaStore.getState().affinities.nori, 0)
   assert.doesNotMatch(state.buildSystemPrompt(), /第一次回应你/)
+  assert.match(state.buildSystemPrompt(), /风吹得门板响/)
 })
 
 test('95 unlocks a Nori-only stage without changing the other personas', async () => {
