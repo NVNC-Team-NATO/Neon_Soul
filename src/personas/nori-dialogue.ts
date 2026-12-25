@@ -439,7 +439,7 @@ export function selectExamples(
   if (closeness) return closeness
   const direct = topicOf(input)
   if (messages.length === 2 && messages[0].sender === 'construct' && messages[0].content === noriGreeting(0)) {
-    return '这是门口那个人第一次回应你。你一直以为这里只有自己，刚刚还以为看花了眼。先接住对方实际说的话或动作，让震惊慢慢变成惊喜或戒备。别立刻像熟人一样拌嘴，也别急着盘问来意。刚才那句“看完没”是问窗外小鱼的，被打趣时可以慌忙遮掩。'
+    return '这是门口那个人第一次回应你。你一直以为这里只有自己，刚刚还以为看花了眼。你有些不敢相信，说话还很轻。顺着对方的话或动作自然回应，让惊喜慢慢流露出来，不用叠加问号和感叹号。别立刻像熟人一样拌嘴，也别急着盘问来意。刚才那句“看完没”是问窗外小鱼的，被打趣时可以有点难为情。'
   }
   const carry = direct ? ['quiet', 'tease'].includes(direct) : scene
   const prior =
