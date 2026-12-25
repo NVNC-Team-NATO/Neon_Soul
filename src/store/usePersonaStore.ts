@@ -400,11 +400,12 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       current.replacePersistedState({ ...state, ...history })
       return
     }
+    const affinities = restoreAffinities(personas, state)
     const completedTurnIds = completedTurns(history.conversations, current.completedTurnIds)
     set({
       ...history,
-      affinities: restoreAffinities(personas, state),
-      noriLife: restoreLife(state.noriLife, restoreAffinities(personas, state).nori),
+      affinities,
+      noriLife: restoreLife(state.noriLife, affinities.nori),
       systemLogs: state.systemLogs,
       completedTurnIds: completedTurnIds.size === current.completedTurnIds.size ? current.completedTurnIds : completedTurnIds,
     })
@@ -414,11 +415,12 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
     const currentPersonaId = state.currentPersonaId === 'argnori' ? noriPersona.id : state.currentPersonaId
     const currentPersona = personas.find((persona) => persona.id === currentPersonaId) ?? personas[0]
     const history = restoreConversations(state, currentPersona.id)
+    const affinities = restoreAffinities(personas, state)
     set((current) => ({
       personas,
       currentPersona,
-      affinities: restoreAffinities(personas, state),
-      noriLife: restoreLife(state.noriLife, restoreAffinities(personas, state).nori),
+      affinities,
+      noriLife: restoreLife(state.noriLife, affinities.nori),
       completedTurnIds: completedTurns(history.conversations, current.completedTurnIds),
       conversationRevision: current.conversationRevision + 1,
       memoryClearId: state.memoryClearId,

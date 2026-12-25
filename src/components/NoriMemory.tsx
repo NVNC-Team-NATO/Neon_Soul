@@ -10,7 +10,11 @@ function Note({ note, zh }: { note: Memory; zh: boolean }) {
     update((life) => ({
       ...life,
       memories: life.memories.flatMap((m) =>
-        m.id !== note.id ? [m] : text ? [{ ...m, text, source: 'manual', at: Date.now() }] : [],
+        m.id !== note.id
+          ? [m]
+          : text
+            ? [{ ...m, text, key: text, source: 'manual', at: Date.now() }]
+            : [],
       ),
     }))
     setDraft(null)

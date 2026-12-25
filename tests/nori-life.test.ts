@@ -66,6 +66,7 @@ test('only accepted contact persists, requests for space and long pauses stop it
   const next = step('嗯', '（没有松开）', life)
   assert.match(lifeContext(next, '等一下', noon + minute), /拥抱/)
   assert.equal(currentLife(next, noon + 25 * minute).scene.接触, '')
+  assert.equal(step('别放开', '（没松手）', life).scene.接触, '拥抱')
   assert.equal(step('放开', '（抱住你）', life).scene.接触, '')
   assert.equal(step('（松开手）', '好', life).scene.接触, '')
   assert.equal(step('（伸手）', '（握住你的手）').scene.接触, '牵手')
@@ -130,4 +131,24 @@ test('separate brief dialogue only, leave code, explanations and actions intact'
     'hello().\n\nworld',
   ])
     assert.deepEqual(dialogueParts(text), [text])
+})
+
+test('legacy vaults start without personal notes, live updates restore only the incoming vault', () => {
+  const state = store.getState()
+  const legacy = {
+    personas: state.personas,
+    currentPersonaId: 'nori',
+    systemLogs: [],
+    affinities: { nori: 73 },
+    affinityVersion: 1 as const,
+    messages: state.messages,
+  }
+  const life = step('我喜欢抹茶')
+  state.replacePersistedState(legacy)
+  assert.equal(store.getState().noriLife.relation.熟悉, 73)
+  assert.deepEqual(store.getState().noriLife.memories, [])
+  state.applyLiveState({ ...legacy, noriLife: life })
+  assert.equal(store.getState().noriLife.memories[0].text, '我喜欢抹茶')
+  state.replacePersistedState(legacy)
+  assert.deepEqual(store.getState().noriLife.memories, [])
 })

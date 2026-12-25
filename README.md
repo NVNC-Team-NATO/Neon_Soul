@@ -149,6 +149,20 @@ Each persona keeps a separate saved conversation. Switching away and back,
 clicking the current persona, or restarting the app preserves it. The header
 shows whether local memory is ready, saving, saved, or has encountered an error.
 
+With Nori selected, **Settings → Manage memory / 设置 → 记忆管理** lets you
+review, edit or remove individual notes. No profile is required. Nori saves
+up to 100 notes per vault using local rules for Chinese dialogue. A chat request
+includes the last 60 messages and up to three relevant notes. Removing a note
+leaves the original conversation intact. Exported vaults include these notes.
+
+The desktop app simulates time away with a model request at launch and refreshes
+the plan on the first conversation after midnight. Daily plans and short journal
+entries stay in the local home journal. Nothing runs while the app is closed.
+Optional idle messages are off by default. When enabled, a focused desktop chat
+can make one extra request per day between 09:00 and 21:00 local time after
+8–45 minutes of silence. The request uses the home journal without chat history
+or workspace tools. Nori may stay quiet.
+
 Open **Settings → Manage memory / 设置 → 记忆管理** to clear the current
 persona or all personas. Review the scope and confirm to delete the selected
 chat histories and reset their neural synchronization and Lewdness to zero.

@@ -118,9 +118,9 @@ function capture(memories: Memory[], input: string, bond: Bond, source: string, 
     else if (preference && !/^(你|我|她|他|这|那|这样|那个)[啊呀呢啦]*$/.test(preference[1]))
       save('偏好', text, '偏好/' + preference[1].replace(/[了啊呀呢]+$/, ''), 4)
     else if (
-      /^(?:我们|我|咱们)?(?:约好|说好|答应)|^(?:我|咱们|下次|明天|后天|下周|周[一二三四五六日]).*(?:明天|后天|下周|下次|周[一二三四五六日]|要去|约好|说好).+|^(?:明天|后天|下周|下次|周[一二三四五六日]).*(?:考试|测验|比赛|一起去|一起玩|交作业|面试)/.test(
-        text,
-      )
+      /^(?:我们|我|咱们)?(?:约好|说好|答应)/.test(text) ||
+      (/^(?:我们|我|咱们)?(?:下次|明天|后天|下周|周[一二三四五六日])/.test(text) &&
+        /考试|测验|比赛|一起|交作业|面试|约好|要去|记得|见面/.test(text))
     )
       save('约定', text, text, 4)
     else if (
@@ -144,7 +144,7 @@ export function recalled(items: Memory[], query: string, now: number) {
   return items
     .map((m) => {
       const days = (now - m.at) / (24 * hour)
-      const txt = clean(m.text + m.key).replace(/偏好|我的|我喜欢|喜欢|我是|我们|现在/g, '')
+      const txt = clean(m.text).replace(/偏好|我的|我喜欢|喜欢|我是|我们|现在/g, '')
       const match = [...terms].filter((term) => txt.includes(term)).length
       const category =
         (m.kind === '偏好' && /我(?:最)?(?:喜欢|讨厌|爱吃|不喜欢)什么|我的偏好/.test(query)) ||
@@ -177,7 +177,10 @@ export function currentLife(life: NoriLife, now: number) {
 }
 
 function followActions(scene: typeof emptyScene, input: string, reply: string) {
-  if (/松手|放开|别碰|不要碰|别抱|别靠近|别牵|不要抱|停下|离我远点/.test(input))
+  if (
+    /别碰|不要碰|别抱|别靠近|别牵|不要抱|停下|离我远点/.test(input) ||
+    (/(?:松手|放开)/.test(input) && !/(?:别|不要|不许|不想|没有|没)(?:再)?(?:松手|放开)/.test(input))
+  )
     return { ...scene, 接触: '', 距离: '留出空间' }
   if (/(?:[（(]|^)(?:我)?(?:松开|退开|起身离开|走开)/.test(input)) {
     scene.接触 = ''
@@ -186,7 +189,11 @@ function followActions(scene: typeof emptyScene, input: string, reply: string) {
   if (input.includes('\x60') || reply.includes('\x60')) return scene
   for (const match of reply.matchAll(/[（(]([^（）()\n]{1,140})[）)]/g)) {
     for (const action of match[1].split(/[，。；,]/)) {
-      if (/松开了些|没松手|没有松开|不松手|没放开|没抱|没(?:有)?回抱|并未|想要|原本|差点/.test(action))
+      if (
+        /松开了些|(?:没(?:有)?|不肯|不)(?:松手|松开|放开|抱|回抱|牵|握|搂|靠|环)|并未|想要|原本|差点/.test(
+          action,
+        )
+      )
         continue
       const place = action.match(/窗边|沙发|书桌旁|床边|厨房|客厅|阳台|餐桌旁/)?.[0]
       if (place) scene.位置 = place
@@ -280,10 +287,13 @@ export function lifeContext(life: NoriLife, input: string, now = Date.now()) {
     mood.愉快 > 70 && '心情不错',
     mood.好奇 > 60 && '还有点好奇',
     mood.愉快 < 35 && '情绪偏低',
+    life.relation.玩心 > 45 &&
+      life.relation.亲近 > 60 &&
+      /玩|笑|嘿|抱|喜欢|逗|笨|输|赢/.test(input) &&
+      '可以顺势调侃，别拿口头禅凑数',
     life.relation.信任 > 50 && '可以聊自己的烦恼',
     life.relation.安心 > 55 && '安静待着也很自在',
     life.relation.熟悉 > 55 && '熟悉的事无需从头解释',
-    life.relation.玩心 > 45 && life.relation.亲近 > 60 && '气氛合适才逗对方，不拿口头禅凑数',
   ]
     .filter(Boolean)
     .slice(0, 3)

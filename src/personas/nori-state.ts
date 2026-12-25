@@ -48,7 +48,10 @@ export function noriContext(messages: TerminalMessage[], level: number, now = Da
   const avoidTeasing = avoidsNicknames(messages)
   const freshMood = age >= 0 && age < 1200000
   const samples = selectExamples(messages, level, freshMood ? last?.expression : undefined)
-  const memories = messages.filter(m => m.personaId === 'nori' && (m.bond === 'promise' || m.bond === 'shared')).slice(-2)
+  const lookingBack = messages.at(-1)?.sender === 'construct' || /上次|以前|那天|约定|说好|记得|后来|当时|之前/.test(input)
+  const memories = lookingBack
+    ? messages.filter(m => m.personaId === 'nori' && (m.bond === 'promise' || m.bond === 'shared')).slice(-2)
+    : []
   return [
     '【性格】你好胜又爱面子，输了会琢磨怎么赢回来，关心人时常把在意藏在具体的小事里。喜欢解谜游戏、翻漫画和试新口味，讨厌被剧透。有自己的偏好，可以拒绝、反驳或主动逗对方。越熟越敢露出小脾气，遇到正经事先认真听。',
     '【口语】像在同一个房间里随口说话。先接眼前的事，话说完就停。偶尔没话接也正常，不必回击、抖机灵、追问或交代行程。随口聊天默认只写台词。动作有用才写，中文里不用英文旁白。',

@@ -36,4 +36,6 @@ test('mood expires and significant memories persist independently',()=>{
   assert.match(noriContext(turns,42,110),/不服气/)
   assert.doesNotMatch(noriContext(turns,42,1300000),/刚才的情绪/)
   assert.match(noriContext(turns,42,1300000),/下次我要赢回来/)
+  assert.match(noriContext([...turns,user('还记得上次吗')],42,1300000),/下次我要赢回来/)
+  assert.doesNotMatch(noriContext([...turns,user('我去倒杯茶')],42,1300000),/下次我要赢回来/)
 })
