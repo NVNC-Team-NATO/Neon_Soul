@@ -1,3 +1,4 @@
+import { noriHistory } from '../personas/nori-history'
 import { dialogueParts, diaryExcerpt } from '../personas/nori-pacing'
 import { useNoriPacing } from './useNoriPacing'
 import { useImperativeHandle, type Ref, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -459,7 +460,10 @@ export function TerminalWindow({ locale, diaryRef, presentation = 'panel', compo
       addMessage('construct', noriGreeting(noriScore))
     }
     const savedHistory = usePersonaStore.getState().messages
-    const history: AgentTurn[] = (request.personaId === 'nori' ? savedHistory.slice(-60) : savedHistory).map(({ sender, content }) => ({
+    const context = request.personaId === 'nori'
+      ? noriHistory(savedHistory, payload)
+      : { history: savedHistory, summary: '' }
+    const history: AgentTurn[] = context.history.map(({ sender, content }) => ({
       role: sender === 'operator' ? 'user' : 'assistant',
       content,
     }))
@@ -493,7 +497,7 @@ export function TerminalWindow({ locale, diaryRef, presentation = 'panel', compo
         history,
         signal: request.aborter.signal,
         request: (turns) => requestAgent(
-          `${usePersonaStore.getState().buildSystemPrompt()}${workspaceListing}`,
+          `${usePersonaStore.getState().buildSystemPrompt()}${context.summary}${workspaceListing}`,
           turns, locale, request.aborter.signal, requestRound++ === 0,
         ),
         runTool: (call) => runLocalTool(call, assertActive, switchPersona, pages),

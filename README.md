@@ -149,10 +149,15 @@ clicking the current persona, or restarting the app preserves it. The header
 shows whether local memory is ready, saving, saved, or has encountered an error.
 
 With Nori selected, **Settings → Manage memory / 设置 → 记忆管理** lets you
-review, edit or remove individual notes. No profile is required. Nori saves
-up to 100 notes per vault using local rules for Chinese dialogue. A chat request
-includes the last 60 messages and up to three relevant notes. Removing a note
-leaves the original conversation intact. Exported vaults include these notes.
+review, edit, pin or remove individual notes. Local rules keep up to 500 ordinary
+notes and 12 pinned notes per vault. Each turn includes pinned notes and up
+to eight matches ranked by topic, age and importance. Editing or deleting a
+note keeps the original chat intact. Exported vaults include these notes.
+
+Nori uses up to 200 recent messages (48,000 characters) and up to three
+relevant excerpts from earlier completed exchanges in this conversation.
+Retrieval runs locally without an extra model call. The ranking and pinning
+design draws on [SyntaxSenpai](https://github.com/404-Waifu-Not-Found/SyntaxSenpai/blob/32236a46b12b3dc0b342795b040e432dacd341d7/packages/waifu-core/src/memory.ts).
 
 The desktop app simulates time away with a model request at launch and refreshes
 the plan on the first conversation after midnight. Daily plans and recent stories
@@ -160,7 +165,8 @@ stay in the local home journal. Nothing runs while the app is closed.
 Optional idle messages are off by default. When enabled, a focused desktop chat
 can make one extra request per day between 09:00 and 21:00 local time after
 8–45 minutes of silence. The request uses the home journal without chat history
-or workspace tools. Nori may stay quiet.
+or workspace tools. A separate opt-in adds up to two relevant preferences or
+shared memories to that request. Nori may stay quiet.
 
 ### Nori’s notebook (desktop)
 

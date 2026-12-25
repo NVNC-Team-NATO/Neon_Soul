@@ -1,3 +1,4 @@
+import { idleNotes, noriHistory } from '../src/personas/nori-history.ts'
 import { diaryExcerpt } from '../src/personas/nori-pacing.ts'
 import assert from 'node:assert/strict'
 import { test, afterEach } from 'node:test'
@@ -165,4 +166,47 @@ test('a single requested diary quote ends at the verified text, keeping refusals
   assert.equal(diaryExcerpt(input, '另一段原文', reply), reply)
   assert.equal(diaryExcerpt('念一句，讲讲感想。', text, reply), reply)
   assert.equal(diaryExcerpt(input, text, '这篇想自己留着。'), '这篇想自己留着。')
+})
+
+test('pinned notes survive eviction, correction and reload without consuming the eight ranked slots', () => {
+  const life = step('记住我的昵称是青柠')
+  const pin = { ...life.memories[0], pinned: true }
+  life.memories = [pin, ...Array.from({ length: 500 }, (_, i) => ({
+    ...pin, pinned: false, id: String(i), key: String(i), text: '漫画' + i,
+  }))]
+  const full = step('我喜欢冰茶', '好', life)
+  assert.equal(full.memories.length, 501)
+  assert.equal(full.memories[0].id, pin.id)
+  const corrected = restoreLife(step('记住我的昵称现在是小柚', '嗯', full))
+  const notes = recalled(corrected.memories, '漫画', noon)
+  assert.equal(notes.length, 9)
+  assert.equal(notes[0].id, pin.id)
+  assert.match(notes[0].text, /小柚/)
+  assert.equal(notes[0].pinned, true)
+})
+
+test('shared names, English preferences and projects are searchable and idle recall requires opt-in', () => {
+  let life = step('我们给窗外的小鱼取名叫泡泡')
+  life = step('小鱼改名叫柚子', '嗯', life)
+  assert.equal(life.memories.length, 1)
+  life = step('I like green tea', '嗯', life)
+  life = step("I'm building SyntaxSenpai", '嗯', life)
+  assert.match(lifeContext(life, 'what about SyntaxSenpai', noon), /SyntaxSenpai/)
+  assert.match(lifeContext(life, 'what tea do I drink', noon), /green tea/)
+  const chat = [{ sender: 'operator' as const, content: '那条小鱼叫什么', personaId: 'nori', time: '', id: 'q' }]
+  assert.deepEqual(idleNotes({ ...life, proactive: true }, chat, noon), [])
+  assert.deepEqual(idleNotes({ ...life, proactive: true, idleRecall: true }, chat, noon), ['小鱼改名叫柚子'])
+})
+
+test('older extracts are bounded, scoped to Nori and exclude sensitive or unfinished exchanges', () => {
+  const ask = { sender: 'operator' as const, content: '给小鱼取名叫泡泡', personaId: 'nori', time: '', id: 'q' }
+  const reply = { ...ask, sender: 'construct' as const, content: '泡泡，过来。', turnId: 'a', at: noon }
+  const recent = Array(200).fill({ ...ask, content: '嗯' })
+  const past = [ask, reply, { ...ask, content: '小鱼密码' }, reply, ask, { ...reply, turnId: undefined, content: '未完成' }]
+  const context = noriHistory([...past, ...recent, { ...ask, personaId: 'other' }], '小鱼叫什么？')
+  assert.equal(context.history.length, 200)
+  assert.match(context.summary, /泡泡/)
+  assert.doesNotMatch(context.summary, /密码|未完成/)
+  assert.equal(noriHistory([...past, ...recent], '天气如何').summary, '')
+  assert.equal(noriHistory(Array(50).fill({ ...ask, content: 'a'.repeat(1200) }), 'hi').history.length, 40)
 })

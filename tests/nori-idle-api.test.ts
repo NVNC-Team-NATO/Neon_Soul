@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-test('idle sharing uses only the home journal and respects silence without retries', async (t) => {
+test('idle sharing uses the home journal and bounded optional notes and respects silence without retries', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'nori-idle-'))
   const fetchLocal = globalThis.fetch
   const prior = { ...process.env }
@@ -40,12 +40,12 @@ test('idle sharing uses only the home journal and respects silence without retri
   assert.match(await api.life!.prompt(), /看漫画/)
   assert.match(api.life!.readPage().text ?? '', /书签/)
   assert.equal(requests.length, 1)
-  async function idle(text: string) {
+  async function idle(text: string, notes?: string[]) {
     answer = text
     const response = await fetchLocal(api.url + '/api/nori/idle', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ locale: 'zh', messages: ['private-chat'] }),
+      body: JSON.stringify({ locale: 'zh', notes, messages: ['private-chat'] }),
     })
     return (await response.json()).content
   }
@@ -64,6 +64,11 @@ test('idle sharing uses only the home journal and respects silence without retri
     assert.doesNotMatch(JSON.stringify(request.messages), /书签找到了/)
     assert.doesNotMatch(JSON.stringify(request.messages), /private-chat/)
   }
+  await idle('SKIP', ['小鱼叫泡泡', '我喜欢漫画', '不应发送'])
+  const idlePrompt = JSON.stringify(requests.at(-1)!.messages)
+  assert.match(idlePrompt, /小鱼叫泡泡/)
+  assert.match(idlePrompt, /我喜欢漫画/)
+  assert.doesNotMatch(idlePrompt, /不应发送|private-chat/)
   const query = async (nori: boolean, enabled = true, history: unknown[] = []) => {
     const messages = [{ role: 'user', content: '我能看看你的一篇日记文件吗？' }, ...history]
     const response = await fetchLocal(api.url + '/api/chat', {

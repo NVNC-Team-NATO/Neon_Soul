@@ -1,3 +1,4 @@
+import { idleNotes } from '../personas/nori-history'
 import { useEffect, useRef } from 'react'
 import { canSpeak } from '../personas/nori-pacing'
 import { usePersonaStore } from '../store/usePersonaStore'
@@ -34,7 +35,7 @@ export function useNoriPacing(locale: Locale, busy: boolean) {
         const response = await fetch('/api/nori/idle', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ locale }),
+          body: JSON.stringify({ locale, notes: idleNotes(state.noriLife, messages, now) }),
           signal: controller.signal,
         })
         if (!response.ok) return
