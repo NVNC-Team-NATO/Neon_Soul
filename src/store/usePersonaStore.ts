@@ -1,3 +1,4 @@
+import { afterReply, lifeContext, restoreLife, type NoriLife } from '../personas/nori-life'
 import { assess, noriContext, type Bond } from '../personas/nori-state'
 import { create } from 'zustand'
 import type { PersistedMemoryState } from '../desktop'
@@ -186,6 +187,8 @@ const makeMessage = (
 interface PersonaStore {
   personas: Persona[]
   currentPersona: Persona
+  noriLife: NoriLife
+  updateLife: (change: (life: NoriLife) => NoriLife) => void
   affinities: Record<string, number>
   completedTurnIds: ReadonlySet<string>
   conversationRevision: number
@@ -212,6 +215,8 @@ const initialMessages = [makeMessage('construct', noriGreeting(0), undefined, de
 export const usePersonaStore = create<PersonaStore>((set, get) => ({
   personas: seedPersonas,
   currentPersona: defaultPersona,
+  noriLife: restoreLife(),
+  updateLife: (change) => set((state) => ({ noriLife: change(state.noriLife) })),
   affinities: restoreAffinities(seedPersonas),
   completedTurnIds: new Set(),
   conversationRevision: 0,
@@ -327,7 +332,12 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
         ...(personaId === noriPersona.id && isReplyMotion(motion) ? { motion } : {}),
       }
       const messages = [...state.messages, message]
+      const input = state.messages.at(-1)
+      const noriLife = personaId === 'nori' && input?.sender === 'operator' && input.personaId === 'nori'
+        ? afterReply(state.noriLife, input.content, content, result?.details.bond ?? 'ordinary', expression, turnId, result?.details.at)
+        : state.noriLife
       return {
+        noriLife,
         affinities: { ...state.affinities, [personaId]: next },
         completedTurnIds: new Set([...state.completedTurnIds, turnId]),
         messages,
@@ -356,6 +366,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
         messages,
         conversations,
         activeConversationId: selectedId,
+        noriLife: scope === 'all' || selectedId === 'nori' ? restoreLife() : state.noriLife,
         affinities,
         conversationRevision: state.conversationRevision + 1,
         systemLogs: [`MEMORY CLEARED // ${scope === 'all' ? 'ALL PERSONAS' : selectedId.toUpperCase()}`, ...state.systemLogs].slice(0, 8),
@@ -371,7 +382,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       : SOUL_LINK_PROTOCOLS[profile.stage === 'inseparable' ? 'soulLinked' : profile.stage]
     const prompt = `${DIGITAL_CONSTRUCT_HEADER}\n\n${currentPersona.systemPrompt}\n\nAffinity: ${profile.level}/100. Display name: 神经同步率 / Neural synchronization. SOUL_LINK protocol: ${profile.stage.toUpperCase()}. ${relationship}`
     return currentPersona.id === noriPersona.id
-      ? `${prompt}\n\n${NORI_EMBODIMENT_PROTOCOL}\n\n${ARGNORI_EXPRESSION_PROTOCOL}\n\n${noriContext(messages, profile.level)}`
+      ? `${prompt}\n\n${NORI_EMBODIMENT_PROTOCOL}\n\n${ARGNORI_EXPRESSION_PROTOCOL}\n\n${noriContext(messages, profile.level)}\n${lifeContext(get().noriLife, messages.at(-1)?.content ?? '')}`
       : `${prompt}\n\n${AFFINITY_PROTOCOL}`
   },
   applyLiveState: (state) => {
@@ -393,6 +404,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
     set({
       ...history,
       affinities: restoreAffinities(personas, state),
+      noriLife: restoreLife(state.noriLife, restoreAffinities(personas, state).nori),
       systemLogs: state.systemLogs,
       completedTurnIds: completedTurnIds.size === current.completedTurnIds.size ? current.completedTurnIds : completedTurnIds,
     })
@@ -406,6 +418,7 @@ export const usePersonaStore = create<PersonaStore>((set, get) => ({
       personas,
       currentPersona,
       affinities: restoreAffinities(personas, state),
+      noriLife: restoreLife(state.noriLife, restoreAffinities(personas, state).nori),
       completedTurnIds: completedTurns(history.conversations, current.completedTurnIds),
       conversationRevision: current.conversationRevision + 1,
       memoryClearId: state.memoryClearId,

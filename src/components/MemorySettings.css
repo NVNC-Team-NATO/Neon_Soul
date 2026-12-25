@@ -23,3 +23,13 @@
 .memory-settings-modal button:disabled { opacity: .55; cursor: not-allowed; }
 .memory-clear-actions { align-items: center; }
 @media (max-width: 440px) { .memory-settings-modal { padding: 20px; } .memory-scope-options { grid-template-columns: minmax(0, 1fr); } .memory-settings-modal .modal-header h2 { font-size: 21px; } }
+
+.nori-memory { border-block: 1px solid var(--line); padding: 16px 0; margin: 16px 0; font-size: 14px; color: #dde6dc; }
+.nori-memory summary, .nori-memory button { color: var(--accent); cursor: pointer; }
+.nori-memory label { display: flex; align-items: center; gap: 8px; margin-top: 14px; cursor: pointer; }
+.nori-memory p { color: #a5b1a4; font-size: 12px; line-height: 1.6; margin: 7px 0 0; }
+.nori-memory ul { list-style: none; padding: 0 6px 0 0; max-height: 230px; overflow-y: auto; }
+.nori-memory li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.nori-memory small { grid-column: 1 / -1; color: #94a298; }
+.nori-memory button { background: transparent; border: 0; font-size: 12px; padding: 5px; }
+.nori-memory input { accent-color: var(--accent); min-width: 0; background: #090e0b; color: inherit; border: 1px solid var(--line); padding: 5px; }

@@ -25,6 +25,7 @@ export interface PersistedMemoryState {
   systemLogs: string[]
   soulLink?: number
   affinities?: Record<string, number>
+  noriLife?: import('./personas/nori-life').NoriLife
   affinityVersion?: 1
 }
 

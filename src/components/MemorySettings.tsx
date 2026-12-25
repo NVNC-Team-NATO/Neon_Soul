@@ -1,3 +1,4 @@
+import { NoriMemory } from './NoriMemory'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AlertCircle, Check, Database, LoaderCircle, Trash2, X } from 'lucide-react'
 import { desktop, type PersistedMemoryState } from '../desktop'
@@ -24,6 +25,7 @@ function memorySnapshot(): PersistedMemoryState {
     memoryClearId: state.memoryClearId,
     systemLogs: state.systemLogs,
     affinities: state.affinities,
+    noriLife: state.noriLife,
     affinityVersion: 1,
   }
 }
@@ -58,7 +60,7 @@ export function MemorySettings({ locale, onClose }: MemorySettingsProps) {
       event.stopPropagation()
       close()
     } else if (event.key === 'Tab') {
-      const controls = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+      const controls = dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), summary, input:not(:disabled)')
       if (!controls?.length) { event.preventDefault(); return }
       const first = controls[0]
       const last = controls[controls.length - 1]
@@ -109,10 +111,11 @@ export function MemorySettings({ locale, onClose }: MemorySettingsProps) {
         <header className="modal-header">
           <div>
             <div className="section-kicker"><Database size={15} /> {chinese ? '本地记忆管理' : 'LOCAL MEMORY'}</div>
-            <h2 id="memory-settings-title">{chinese ? '清除记忆与聊天历史' : 'Clear memory and chat history'}</h2>
+            <h2 id="memory-settings-title">{chinese ? '记忆与聊天历史' : 'Memory and chat history'}</h2>
           </div>
           <button className="icon-button" type="button" aria-label={chinese ? '关闭记忆管理' : 'Close memory settings'} disabled={busy} onClick={close}><X size={19} /></button>
         </header>
+        {currentPersona.id === 'nori' && step === 'choose' && <NoriMemory zh={chinese} />}
         <p className="modal-copy" id="memory-settings-description">{chinese ? '选择清除范围，下一步会再次确认。此操作无法撤销。' : 'Choose what to clear, then review the confirmation. This cannot be undone.'}</p>
         <div className="memory-scope-options" role="group" aria-label={chinese ? '清除范围' : 'Clear scope'}>
           <button className="memory-scope-option" type="button" data-memory-scope="current" aria-pressed={scope === 'current'} disabled={locked} onClick={() => { setScope('current'); setStep('choose'); setError('') }}>

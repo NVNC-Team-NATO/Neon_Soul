@@ -56,3 +56,25 @@ test('daily plan is stable, and a brief absence is not a long reunion', async ()
   assert.match(routine(now,259200).reunion,/久别/)
   assert.match(routine(now,120).activity,/睡/)
 })
+
+test('a second launch keeps the first day plan and diary, clearing removes both',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'nori-agenda-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file=join(dir,'home.json')
+  const first=startHomeLife(file,async()=>JSON.stringify({story:'在看书',goal:'翻完旧漫画',agenda:['读书','做饭','洗碗'],diary:'找到了旧书。'}))
+  assert.match(await first.prompt(),/翻完旧漫画/)
+  first.stop()
+  let context=''
+  const next=startHomeLife(file,async input=>{
+    context=input
+    return JSON.stringify({story:'合上书',goal:'新目标',agenda:['a','b','c'],diary:'新日记'})
+  })
+  const prompt=await next.prompt()
+  assert.match(context,/翻完旧漫画/)
+  assert.match(prompt,/找到了旧书/)
+  assert.match(prompt,/合上书/)
+  assert.doesNotMatch(prompt,/新目标|新日记/)
+  next.clear()
+  assert.equal(await next.prompt(),'')
+  next.stop()
+})

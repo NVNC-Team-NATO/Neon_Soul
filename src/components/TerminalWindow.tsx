@@ -1,3 +1,5 @@
+import { dialogueParts } from '../personas/nori-pacing'
+import { useNoriPacing } from './useNoriPacing'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ScanSearch, ShieldCheck, Square, Wrench } from 'lucide-react'
 import { runAgentTask, type AgentToolCall, type AgentTurn, type AgentReply } from '../agent'
@@ -258,6 +260,7 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
   const addMessage = usePersonaStore((state) => state.addMessage)
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key)
   const captureScreen = presentation === 'pet' ? window.neonSoulDesktop?.scanPetScreen : undefined
+  const queueFollowUp = useNoriPacing(locale, isSending || !!draft || !!screenScan || agentState !== 'ready')
   const scanBusy = screenScan?.phase === 'selecting' || screenScan?.phase === 'analyzing'
 
   useEffect(() => {
@@ -427,7 +430,8 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
     if (request.personaId === 'nori' && !usePersonaStore.getState().messages.length) {
       addMessage('construct', noriGreeting(noriScore))
     }
-    const history: AgentTurn[] = usePersonaStore.getState().messages.map(({ sender, content }) => ({
+    const savedHistory = usePersonaStore.getState().messages
+    const history: AgentTurn[] = (request.personaId === 'nori' ? savedHistory.slice(-60) : savedHistory).map(({ sender, content }) => ({
       role: sender === 'operator' ? 'user' : 'assistant',
       content,
     }))
@@ -467,7 +471,8 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
         onWorking: setAgentWorking,
         onContent: (text) => {
           request.generatedContent = text
-          setPartialReply(parseCompanionReply(text).content)
+          const visible = parseCompanionReply(text).content
+          setPartialReply(request.personaId === 'nori' ? dialogueParts(visible)[0] : visible)
         },
       })
 
@@ -479,14 +484,17 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
         : finalReply.expression
       assertActive()
       const agentStore = usePersonaStore.getState()
+      const [first, extra] = request.personaId === 'nori' && requestRound === 1
+        ? dialogueParts(finalReply.content) : [finalReply.content]
       agentStore.completeReply(
         request.personaId,
         request.turnId,
-        finalReply.content,
+        first,
         agentStore.currentPersona.avatarType === 'argnori' ? expression : undefined,
         request.personaId === 'nori' ? finalReply.bond ?? 'ordinary' : finalReply.affinityDelta,
         request.personaId === 'nori' ? finalReply.motion : undefined,
       )
+      queueFollowUp(request.turnId, extra)
     } catch (error) {
       if (activeRequestRef.current === request) saveIncompleteReply(request, t('agentPartialReply'))
       if (

@@ -185,7 +185,7 @@ test('fresh Nori uses a guarded greeting and first-visit greetings reflect saved
     const greeting = state.messages[0].content
     if (score < 33) {
       assert.match(greeting, /敲门/)
-      assert.match(greeting, score === 0 ? /我叫 Nori/ : /又来啦/)
+      assert.match(greeting, score === 0 ? /抱枕/ : /又来啦/)
       assert.doesNotMatch(greeting, /杂鱼/)
     } else if (score < 70) {
       assert.match(greeting, /顺手|别误会/)
@@ -316,11 +316,11 @@ test('new greetings include complete action paragraphs and known author identity
   }
 })
 
-test('first contact introduces Nori and invites a name without assuming familiarity', () => {
+test('first contact opens in the room without asking for personal details', () => {
   const opening = initial.messages[0]
   assert.equal(opening.personaId, 'nori')
-  assert.match(opening.content, /我叫 Nori/)
-  assert.match(opening.content, /我该怎么称呼你/)
+  assert.match(opening.content, /抱枕/)
+  assert.doesNotMatch(opening.content, /我叫|称呼|名字|介绍/)
   assert.doesNotMatch(opening.content, /回来|又来|任务|连接恢复/)
 })
 

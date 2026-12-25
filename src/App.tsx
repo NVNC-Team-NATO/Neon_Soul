@@ -70,6 +70,7 @@ function App() {
       memoryClearId: state.memoryClearId,
       systemLogs: state.systemLogs,
       affinities: state.affinities,
+      noriLife: state.noriLife,
       affinityVersion: 1,
     }
   }
