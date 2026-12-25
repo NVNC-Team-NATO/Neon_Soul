@@ -2,6 +2,18 @@ import { currentLife, type NoriLife } from './nori-life'
 import { wantsQuiet } from './nori-dialogue'
 import type { TerminalMessage } from '../types'
 
+// Respect a request for one line without exposing text the model chose not to share.
+export function diaryExcerpt(input: string, page: string | undefined, reply: string) {
+  if (!page || !/一句|一小段|one (?:line|sentence|passage)/i.test(input) ||
+    /解释|为什么|感想|讲讲|说说|explain|why|comment/i.test(input)) return reply
+  const body = page.replace(/\r\n?/g, '\n')
+  for (const match of reply.matchAll(/“([^”]+)”|「([^」]+)」|"([^"]+)"/g)) {
+    const quote = (match[1] ?? match[2] ?? match[3]).trim().replace(/\r\n?/g, '\n')
+    if (quote && body.includes(quote)) return reply.slice(0, match.index + match[0].length)
+  }
+  return reply
+}
+
 // Split only complete, short dialogue paragraphs. Never cut an action, list or code sample.
 export function dialogueParts(text: string) {
   if (text.length > 95 || /[()（）[\]【】*#\x60<>:：]|^\s*[-+\d]/m.test(text)) return [text]

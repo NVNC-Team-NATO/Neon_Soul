@@ -43,9 +43,9 @@ us know. Thank you.
   enlarge Nori from 100% to 200%. Drag the enlarged model's body or canvas to
   adjust its position; the head remains available for pats. Reset restores the
   original size and position with one click.
-- **Lewdness bar:** a compact display exclusive to Nori, starting at 0%. It follows
-  her saved neural synchronization directly, so even the first earned point is
-  visible. It adds no separate score or chat instructions.
+- **Optional relationship display** — Nori’s relationship meters are hidden by
+  default. Use **Settings → Manage memory → Show Nori’s relationship scores**
+  to reveal them. This only changes visibility.
 - **Existing vaults:** Nori is added automatically when older saved vaults
   are loaded or imported.
 
@@ -156,12 +156,33 @@ includes the last 60 messages and up to three relevant notes. Removing a note
 leaves the original conversation intact. Exported vaults include these notes.
 
 The desktop app simulates time away with a model request at launch and refreshes
-the plan on the first conversation after midnight. Daily plans and short journal
-entries stay in the local home journal. Nothing runs while the app is closed.
+the plan on the first conversation after midnight. Daily plans and recent stories
+stay in the local home journal. Nothing runs while the app is closed.
 Optional idle messages are off by default. When enabled, a focused desktop chat
 can make one extra request per day between 09:00 and 21:00 local time after
 8–45 minutes of silence. The request uses the home journal without chat history
 or workspace tools. Nori may stay quiet.
+
+### Nori’s notebook (desktop)
+
+Choose **Nori’s folder / Nori 的文件夹** below the avatar to open the notebook.
+On Windows the default folder is `%APPDATA%\NEON_SOUL\Nori`. Each entry is
+a dated UTF-8 TXT file with Windows line endings for Notepad. Additional pages
+on the same day receive a numeric suffix. Nori can skip days. On upgrade the
+app converts any previously saved daily entries once.
+
+- **Ask about her diary / 问她借日记** prepares a question you can edit before
+  sending it. Nori can decline or share a page. You can always open the files
+  yourself.
+- During chat Nori can save an entry under Diary, Memories, Collections, Notes,
+  Letters or Drawings (text art). Her notebook tools work without Full Access.
+  They create new files and read indexed pages only. The ordinary project
+  tools keep their separate permission settings.
+- Recent page names go to the model with Nori’s chat context. Reading a page
+  sends its contents to the configured AI provider as a tool result. A tool
+  round can incur an additional API charge. Avoid writing secrets in the files.
+- Clearing Nori’s memory removes her index and leaves your TXT files in place.
+  Back up this folder separately from vault exports.
 
 Open **Settings → Manage memory / 设置 → 记忆管理** to clear the current
 persona or all personas. Review the scope and confirm to delete the selected

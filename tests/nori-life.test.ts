@@ -1,3 +1,4 @@
+import { diaryExcerpt } from '../src/personas/nori-pacing.ts'
 import assert from 'node:assert/strict'
 import { test, afterEach } from 'node:test'
 import {
@@ -151,4 +152,17 @@ test('legacy vaults start without personal notes, live updates restore only the 
   assert.equal(store.getState().noriLife.memories[0].text, '我喜欢抹茶')
   state.replacePersistedState(legacy)
   assert.deepEqual(store.getState().noriLife.memories, [])
+})
+
+test('a single requested diary quote ends at the verified text, keeping refusals and ordinary replies intact', () => {
+  const text = '柚子今天在窗外打了三个圈。'
+  const lead = '[[expression:04_Shy]][[bond:ordinary]]……就一句啊。“' + text + '”'
+  const reply = lead + ' 柚子是条橙白色的鱼。'
+  const input = '原封不动地读一句给我听吗？'
+  assert.equal(diaryExcerpt(input, text, reply), lead)
+  assert.equal(diaryExcerpt(input, text, '「' + text + '」多余'), '「' + text + '」')
+  assert.equal(diaryExcerpt(input, undefined, reply), reply)
+  assert.equal(diaryExcerpt(input, '另一段原文', reply), reply)
+  assert.equal(diaryExcerpt('念一句，讲讲感想。', text, reply), reply)
+  assert.equal(diaryExcerpt(input, text, '这篇想自己留着。'), '这篇想自己留着。')
 })

@@ -1,4 +1,4 @@
-import { dialogueParts } from '../personas/nori-pacing'
+import { dialogueParts, diaryExcerpt } from '../personas/nori-pacing'
 import { useNoriPacing } from './useNoriPacing'
 import { useImperativeHandle, type Ref, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ScanSearch, ShieldCheck, Square, Wrench } from 'lucide-react'
@@ -20,6 +20,12 @@ interface TerminalWindowProps {
   locale: Locale
   presentation?: 'panel' | 'pet'
   composerAdornment?: ReactNode
+}
+
+interface NotebookTurn {
+  read: boolean
+  written: boolean
+  diary?: string
 }
 
 interface ActiveRequest extends PendingReply {
@@ -102,7 +108,7 @@ async function runLocalTool(
   call: AgentToolCall,
   assertActive: () => void,
   switchPersona: (personaId: string) => void,
-  pages: { read: boolean; written: boolean },
+  pages: NotebookTurn,
 ): Promise<string> {
   assertActive()
   const agentStore = usePersonaStore.getState()
@@ -124,6 +130,7 @@ async function runLocalTool(
     pages[operation] = true
     const result = await access(action, args)
     assertActive()
+    if (result.found && result.id?.startsWith('Diary/')) pages.diary = result.text
     return JSON.stringify(result)
   }
 
@@ -480,7 +487,7 @@ export function TerminalWindow({ locale, diaryRef, presentation = 'panel', compo
 
       assertActive()
       let requestRound = 0
-      const pages = { read: false, written: false }
+      const pages: NotebookTurn = { read: false, written: false }
       const content = await runAgentTask({
         prompt: payload,
         history,
@@ -492,13 +499,13 @@ export function TerminalWindow({ locale, diaryRef, presentation = 'panel', compo
         runTool: (call) => runLocalTool(call, assertActive, switchPersona, pages),
         onWorking: setAgentWorking,
         onContent: (text) => {
-          request.generatedContent = text
-          const visible = parseCompanionReply(text).content
+          request.generatedContent = diaryExcerpt(payload, pages.diary, text)
+          const visible = parseCompanionReply(request.generatedContent).content
           setPartialReply(request.personaId === 'nori' ? dialogueParts(visible)[0] : visible)
         },
       })
 
-      const finalReply = parseCompanionReply(content)
+      const finalReply = parseCompanionReply(diaryExcerpt(payload, pages.diary, content))
       if (!finalReply.content) throw new Error('DeepSeek returned an empty reply. Please try again.')
       assertActive()
       const expression = request.personaId === 'nori'

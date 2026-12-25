@@ -8,7 +8,9 @@ function asDay(value, at) {
         return;
     const item = value;
     const goal = clean(item.goal, 60);
-    const diary = clean(item.diary, 500);
+    const diary = typeof item.diary === 'string' && item.diary.length <= 500 && !/\[\[|\0/.test(item.diary)
+        ? item.diary.trim()
+        : '';
     const agenda = Array.isArray(item.agenda) ? item.agenda.map((v) => clean(v, 45)) : [];
     if (goal && agenda.length === 3 && agenda.every(Boolean))
         return { at, goal, diary, agenda };
@@ -89,6 +91,7 @@ export function startHomeLife(file, generate) {
         try {
             notebook.write('Diary', day.diary, day.at);
             day.archived = true;
+            day.diary = '';
         }
         catch {
             console.warn('Could not save Nori diary page');
@@ -134,7 +137,6 @@ export function startHomeLife(file, generate) {
                 : schedule.event,
             今日安排: today?.agenda,
             之前目标: days.at(-1)?.goal,
-            上篇日记: days.at(-1)?.diary,
         });
         try {
             const raw = (await generate(context)).trim().replace(/^```(?:json)?\s*|\s*```$/gi, '');
@@ -195,10 +197,6 @@ export function startHomeLife(file, generate) {
                 当前可选活动: activity,
                 个人目标: today?.goal,
                 早午晚计划: today?.agenda,
-                日记日期: days
-                    .filter((d) => d.archived)
-                    .slice(-3)
-                    .map((d) => local(d.at)),
                 近期生活: history(),
             };
             const greeting = !first && Date.now() - now < 300000
