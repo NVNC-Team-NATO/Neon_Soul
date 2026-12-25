@@ -106,41 +106,28 @@ function setWorkspacePermissionMode(mode) {
   return operation
 }
 
-let waitingForRestore = false
-function releaseRestoreKey() {
-  if (!waitingForRestore) return
-  globalShortcut.unregister('Alt+A')
-  waitingForRestore = false
-}
-
-function restoreWithKey() {
-  releaseRestoreKey()
-  if (!restoreHiddenPet()) showNormalWindow()
-}
-
-// Capture the shortcut locally while focused, globally only while hidden.
-app.on('browser-window-created', (_event, window) => {
-  window.webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown' || !input.alt || input.control || input.meta || input.shift ||
-        input.isAutoRepeat || input.isComposing || input.code !== 'KeyA') return
-    if (!desktopPet?.isKnownSender(window.webContents)) return
-    event.preventDefault()
-    if (!waitingForRestore) {
-      waitingForRestore = globalShortcut.register('Alt+A', restoreWithKey)
-      if (!waitingForRestore) console.warn('Alt+A unavailable. Use Ctrl+Shift+N or the tray to restore.')
+function registerVisibilityShortcut() {
+  const registered = globalShortcut.register('Control+Q', () => {
+    if (!mainWindow || mainWindow.isDestroyed() || app.isQuitting) return
+    if (restoreHiddenPet()) return
+    const windows = desktopPet?.windows() ?? []
+    if (!windows.length && (!mainWindow.isVisible() || mainWindow.isMinimized())) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      showNormalWindow()
+      return
     }
     petScan?.cancel()
-    if (!desktopPet.state().active && desktopPet.windows().length) desktopPet.exit({ show: false })
-    for (const surface of [mainWindow, ...desktopPet.windows()]) {
-      if (surface && !surface.isDestroyed()) surface.hide()
+    if (windows.length && !desktopPet.state().active) desktopPet.exit({ show: false })
+    for (const surface of [mainWindow, ...windows]) {
+      if (!surface.isDestroyed()) surface.hide()
     }
   })
-})
+  if (!registered) console.warn('Ctrl+Q unavailable. Use Ctrl+Shift+N or the tray.')
+}
 
 function restoreHiddenPet() {
   const windows = desktopPet?.windows() ?? []
   if (!desktopPet?.state().active || !windows.length || windows.some(window => window.isVisible())) return false
-  releaseRestoreKey()
   for (const window of windows) window.showInactive()
   return true
 }
@@ -162,7 +149,6 @@ async function createWindow() {
     },
   })
 
-  mainWindow.on('show', releaseRestoreKey)
   mainWindow.once('ready-to-show', () => mainWindow.show())
   mainWindow.on('close', (event) => {
     if (!app.isQuitting && (desktopPet?.state().active || desktopPet?.windows().length)) {
@@ -200,6 +186,7 @@ async function createWindow() {
   }
   await mainWindow.loadURL(rendererBaseUrl)
   createTray()
+  registerVisibilityShortcut()
   globalShortcut.register('CommandOrControl+Shift+N', () => {
     if (restoreHiddenPet()) return
     if (desktopPet.state().active || desktopPet.windows().length) { desktopPet.exit(); return }

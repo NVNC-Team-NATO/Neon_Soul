@@ -35,6 +35,7 @@ class FakeWindow extends EventEmitter {
   isDestroyed() { return this.destroyed }
   isFocused() { return this.focused }
   isVisible() { return this.visible }
+  isMinimized() { return false }
   show() { this.visible = true }
   showInactive() { this.visible = true }
   hide() { this.visible = false }
@@ -250,21 +251,23 @@ test('shared memory serializes atomic writes, broadcasts only to peers, deduplic
   runInContext('mainWindow = fakeMain; desktopPet = fakePet', context)
   const previousState = context.fakePet.state
   context.fakePet.state = () => ({ active: true })
-  const created = appEvents.get('browser-window-created') as unknown as (e: object, window: FakeWindow) => void
-  created({}, chat)
-  let handled = 0
-  const press = (shift = false) => chat.webContents.emit('before-input-event', { preventDefault: () => { handled++ } },
-    { type: 'keyDown', alt: true, shift, code: 'KeyA' })
-  press(true)
-  assert.equal(handled, 0)
+  main.focused = body.focused = chat.focused = false
+  runInContext('registerVisibilityShortcut()', context)
+  const press = shortcuts.get('Control+Q')!
   press()
-  press()
-  assert.equal(handled, 2)
   assert.ok([main, body, chat].every(window => !window.visible && !window.destroyed))
-  shortcuts.get('Alt+A')!()
-  assert.equal(shortcuts.has('Alt+A'), false)
+  press()
   assert.ok(body.visible && chat.visible && !main.visible)
   context.fakePet.state = previousState
+  const previousWindows = context.fakePet.windows
+  context.fakePet.windows = () => []
+  main.show()
+  press()
+  assert.equal(main.visible, false)
+  press()
+  assert.equal(main.visible, true)
+  assert.equal(shortcuts.get('Control+Q'), press)
+  context.fakePet.windows = previousWindows
   const save = handlers.get('memory:save')!
   const load = handlers.get('memory:load')!
   assert.equal(await load(), null)
