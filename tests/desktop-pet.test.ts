@@ -217,6 +217,7 @@ test('shared memory serializes atomic writes, broadcasts only to peers, deduplic
   })
   const handlers = new Map<string, (event?: unknown, value?: unknown) => Promise<unknown>>()
   const appEvents = new Map<string, (event: { preventDefault: () => void }) => void>()
+  const shortcuts = new Map<string, () => void>()
   let quitCalls = 0
   const main = new FakeWindow()
   const body = new FakeWindow()
@@ -230,7 +231,11 @@ test('shared memory serializes atomic writes, broadcasts only to peers, deduplic
         on: (event: string, handler: (event: { preventDefault: () => void }) => void) => appEvents.set(event, handler),
         quit: () => { quitCalls += 1 },
       },
-      globalShortcut: { unregisterAll() {} },
+      globalShortcut: {
+        register: (key: string, handler: () => void) => { shortcuts.set(key, handler); return true },
+        unregister: (key: string) => shortcuts.delete(key),
+        unregisterAll() {},
+      },
       ipcMain: { handle: (name: string, handler: (event?: unknown, value?: unknown) => Promise<unknown>) => handlers.set(name, handler) },
       dialog: {
         showOpenDialog: async () => ({ canceled: false, filePaths: [imported] }),
@@ -243,6 +248,23 @@ test('shared memory serializes atomic writes, broadcasts only to peers, deduplic
   })
   runInContext(await readFile(new URL('../electron/main.cjs', import.meta.url), 'utf8'), context)
   runInContext('mainWindow = fakeMain; desktopPet = fakePet', context)
+  const previousState = context.fakePet.state
+  context.fakePet.state = () => ({ active: true })
+  const created = appEvents.get('browser-window-created') as unknown as (e: object, window: FakeWindow) => void
+  created({}, chat)
+  let handled = 0
+  const press = (shift = false) => chat.webContents.emit('before-input-event', { preventDefault: () => { handled++ } },
+    { type: 'keyDown', alt: true, shift, code: 'KeyA' })
+  press(true)
+  assert.equal(handled, 0)
+  press()
+  press()
+  assert.equal(handled, 2)
+  assert.ok([main, body, chat].every(window => !window.visible && !window.destroyed))
+  shortcuts.get('Alt+A')!()
+  assert.equal(shortcuts.has('Alt+A'), false)
+  assert.ok(body.visible && chat.visible && !main.visible)
+  context.fakePet.state = previousState
   const save = handlers.get('memory:save')!
   const load = handlers.get('memory:load')!
   assert.equal(await load(), null)

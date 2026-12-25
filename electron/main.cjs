@@ -106,6 +106,45 @@ function setWorkspacePermissionMode(mode) {
   return operation
 }
 
+let waitingForRestore = false
+function releaseRestoreKey() {
+  if (!waitingForRestore) return
+  globalShortcut.unregister('Alt+A')
+  waitingForRestore = false
+}
+
+function restoreWithKey() {
+  releaseRestoreKey()
+  if (!restoreHiddenPet()) showNormalWindow()
+}
+
+// Capture the shortcut locally while focused, globally only while hidden.
+app.on('browser-window-created', (_event, window) => {
+  window.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !input.alt || input.control || input.meta || input.shift ||
+        input.isAutoRepeat || input.isComposing || input.code !== 'KeyA') return
+    if (!desktopPet?.isKnownSender(window.webContents)) return
+    event.preventDefault()
+    if (!waitingForRestore) {
+      waitingForRestore = globalShortcut.register('Alt+A', restoreWithKey)
+      if (!waitingForRestore) console.warn('Alt+A unavailable. Use Ctrl+Shift+N or the tray to restore.')
+    }
+    petScan?.cancel()
+    if (!desktopPet.state().active && desktopPet.windows().length) desktopPet.exit({ show: false })
+    for (const surface of [mainWindow, ...desktopPet.windows()]) {
+      if (surface && !surface.isDestroyed()) surface.hide()
+    }
+  })
+})
+
+function restoreHiddenPet() {
+  const windows = desktopPet?.windows() ?? []
+  if (!desktopPet?.state().active || !windows.length || windows.some(window => window.isVisible())) return false
+  releaseRestoreKey()
+  for (const window of windows) window.showInactive()
+  return true
+}
+
 async function createWindow() {
   const runningServer = await startApiServer()
   mainWindow = new BrowserWindow({
@@ -123,6 +162,7 @@ async function createWindow() {
     },
   })
 
+  mainWindow.on('show', releaseRestoreKey)
   mainWindow.once('ready-to-show', () => mainWindow.show())
   mainWindow.on('close', (event) => {
     if (!app.isQuitting && (desktopPet?.state().active || desktopPet?.windows().length)) {
@@ -161,6 +201,7 @@ async function createWindow() {
   await mainWindow.loadURL(rendererBaseUrl)
   createTray()
   globalShortcut.register('CommandOrControl+Shift+N', () => {
+    if (restoreHiddenPet()) return
     if (desktopPet.state().active || desktopPet.windows().length) { desktopPet.exit(); return }
     if (mainWindow.isVisible()) mainWindow.hide()
     else {
@@ -259,6 +300,7 @@ function createTray() {
     { label: 'Quit', click: () => { app.isQuitting = true; app.quit() } },
   ]))
   tray.on('click', () => {
+    if (restoreHiddenPet()) return
     if (desktopPet?.state().active || desktopPet?.windows().length) { showNormalWindow(); return }
     if (mainWindow.isVisible()) mainWindow.hide()
     else mainWindow.show()
