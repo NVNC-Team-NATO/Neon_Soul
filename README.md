@@ -17,9 +17,9 @@ because she fits the setting of NEON_SOUL. All rights to the character and model
 belong to their respective owners. If this use infringes your rights, please let
 us know. Thank you.
 
-![Current NEON_SOUL workspace with Nori on the left and chat on the right](docs/images/nori-workspace.png)
+![Nori sharing a manga with a fish in the opening dialogue](docs/images/nori-workspace.png)
 
-![Nori enlarged to 200 percent and repositioned inside the model panel](docs/images/nori-zoom.png)
+![Nori at 200% zoom using the mouse wheel](docs/images/nori-zoom.png)
 
 - **16 expressions:** choose an expression below the model, or use **Auto** to
   follow her replies. Automatic expressions fade back to the default after a
@@ -48,8 +48,8 @@ us know. Thank you.
 - **Existing vaults:** Nori is added automatically when older saved vaults
   are loaded or imported.
 
-These workspace screenshots show a fresh local vault at **0% neural synchronization**,
-with the built-in greeting. The second view uses 200% model zoom and drag positioning.
+In a fresh vault, Nori is reading manga with a fish outside her window when
+you arrive. The screenshots show the opening scene at 100% and 200% zoom.
 The model files and renderer are bundled for local use.
 Original source and third-party notices are retained in
 [`public/vendor/nori/`](public/vendor/nori/NOTICE.md).
