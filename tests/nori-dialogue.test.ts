@@ -173,6 +173,7 @@ test('do not turn refusals, distress or unrelated words into playful contact', (
 test('recent evasions and repeated stage directions change the next prompt, not the transcript', () => {
   const past = [reply('（翻页。）我也没说不喜欢。'), user('真的？'), reply('（低头。）我也没说过呀。')]
   const cue = variationCue([...past, user('那我坐这儿？')])
+  assert.match(variationCue([reply('（过了一会儿，声音很轻。）喜欢。'), user('真的？')]), /只说台词/)
   assert.match(cue, /省去否认/)
   assert.match(cue, /换个开头/)
   assert.match(cue, /只说台词/)

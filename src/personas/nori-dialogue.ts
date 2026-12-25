@@ -546,7 +546,8 @@ export function variationCue(messages: TerminalMessage[]) {
   const detailed = /详细|细节|描写|动作|展开/.test(last.content)
   const physical = /[（(]|拥抱|抱住|摸头|牵手|亲吻/.test(last.content)
   const staged = recent.slice(-2).filter(text => /[（(]/.test(text))
-  if (staged.length === 2 || (recent.at(-1)?.match(actions)?.length ?? 0) >= 2) {
+  const paused = staged.some(text => /(?:过了|停了|顿了|隔了).{0,15}(?:声音|小声|轻声|低声)/.test(text))
+  if (paused || staged.length === 2 || (recent.at(-1)?.match(actions)?.length ?? 0) >= 2) {
     cues.push(detailed || physical
       ? '动作只写这次互动带来的新变化，省去惯用的停顿、偏头、压低声音。'
       : '前面已有动作铺垫，这次只说台词，不插旁白。')
