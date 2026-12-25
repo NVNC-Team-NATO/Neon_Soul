@@ -630,6 +630,7 @@ export interface StartServerOptions {
   port?: number
   webRoot?: string
   lifeFile?: string
+  notebookDesktop?: string
   configPath?: string
 }
 
@@ -676,7 +677,7 @@ export function startServer(options: StartServerOptions = {}): Promise<RunningSe
             ],
           }, { timeout: 10000, maxRetries: 0 })
           return result.choices[0]?.message.content ?? ''
-        } : undefined)
+        } : undefined, options.notebookDesktop)
         server.once('close', life.stop)
       }
       resolveServer({ server, url, life })

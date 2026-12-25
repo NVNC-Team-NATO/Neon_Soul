@@ -166,7 +166,9 @@ or workspace tools. Nori may stay quiet.
 ### Nori’s notebook (desktop)
 
 Choose **Nori’s folder / Nori 的文件夹** below the avatar to open the notebook.
-On Windows the default folder is `%APPDATA%\NEON_SOUL\Nori`. Each entry is
+The app creates `Nori` on the current user’s system desktop, including redirected
+desktops. Indexed pages from the previous app-data folder are copied once.
+Originals and unrelated files are left in place. Each entry is
 a dated UTF-8 TXT file with Windows line endings for Notepad. Additional pages
 on the same day receive a numeric suffix. Nori can skip days. On upgrade the
 app converts any previously saved daily entries once.

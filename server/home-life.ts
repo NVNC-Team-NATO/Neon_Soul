@@ -59,8 +59,9 @@ export function routine(now: number, gap: number) {
   }
 }
 
-export function startHomeLife(file: string, generate?: Generate) {
-  const notebook = new NoriNotebook(dirname(file))
+export function startHomeLife(file: string, generate?: Generate, desktop?: string) {
+  const notebook = new NoriNotebook(desktop ?? dirname(file))
+  let pendingPages: string[] = []
   try {
     notebook.folder()
   } catch {
@@ -73,7 +74,14 @@ export function startHomeLife(file: string, generate?: Generate) {
   if (existsSync(file)) {
     try {
       const saved = JSON.parse(readFileSync(file, 'utf8'))
-      notebook.restore(saved.pages)
+      if (desktop && desktop !== dirname(file)) {
+        const previous = new NoriNotebook(dirname(file))
+        previous.restore(saved.desktopNotebook ? saved.pendingPages : saved.pages)
+        if (saved.desktopNotebook) notebook.restore(saved.pages)
+        pendingPages = notebook.copyFrom(previous)
+      } else {
+        notebook.restore(saved.pages)
+      }
       if (Number.isFinite(saved.last)) last = Math.min(now, saved.last)
       if (Array.isArray(saved.days))
         for (const raw of saved.days.slice(-7)) {
@@ -103,9 +111,20 @@ export function startHomeLife(file: string, generate?: Generate) {
   function save() {
     try {
       const tmp = file + '.' + process.pid + '.tmp'
-      writeFileSync(tmp, JSON.stringify({ last: Date.now(), entries, days, pages: notebook.index() }), {
-        mode: 0o600,
-      })
+      writeFileSync(
+        tmp,
+        JSON.stringify({
+          last: Date.now(),
+          entries,
+          days,
+          pages: notebook.index(),
+          desktopNotebook: !!desktop,
+          pendingPages,
+        }),
+        {
+          mode: 0o600,
+        },
+      )
       renameSync(tmp, file)
     } catch {
       console.warn('Could not save Nori life journal')
@@ -216,6 +235,7 @@ export function startHomeLife(file: string, generate?: Generate) {
       entries = []
       days = []
       notebook.restore([])
+      pendingPages = []
       save()
     },
     stop() {

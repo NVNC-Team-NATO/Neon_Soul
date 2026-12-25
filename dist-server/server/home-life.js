@@ -51,8 +51,9 @@ export function routine(now, gap) {
         event: roll < 0.75 ? '平淡日常' : roll < 0.95 ? '普通小插曲' : '值得记住的小事',
     };
 }
-export function startHomeLife(file, generate) {
-    const notebook = new NoriNotebook(dirname(file));
+export function startHomeLife(file, generate, desktop) {
+    const notebook = new NoriNotebook(desktop ?? dirname(file));
+    let pendingPages = [];
     try {
         notebook.folder();
     }
@@ -66,7 +67,16 @@ export function startHomeLife(file, generate) {
     if (existsSync(file)) {
         try {
             const saved = JSON.parse(readFileSync(file, 'utf8'));
-            notebook.restore(saved.pages);
+            if (desktop && desktop !== dirname(file)) {
+                const previous = new NoriNotebook(dirname(file));
+                previous.restore(saved.desktopNotebook ? saved.pendingPages : saved.pages);
+                if (saved.desktopNotebook)
+                    notebook.restore(saved.pages);
+                pendingPages = notebook.copyFrom(previous);
+            }
+            else {
+                notebook.restore(saved.pages);
+            }
             if (Number.isFinite(saved.last))
                 last = Math.min(now, saved.last);
             if (Array.isArray(saved.days))
@@ -101,7 +111,14 @@ export function startHomeLife(file, generate) {
     function save() {
         try {
             const tmp = file + '.' + process.pid + '.tmp';
-            writeFileSync(tmp, JSON.stringify({ last: Date.now(), entries, days, pages: notebook.index() }), {
+            writeFileSync(tmp, JSON.stringify({
+                last: Date.now(),
+                entries,
+                days,
+                pages: notebook.index(),
+                desktopNotebook: !!desktop,
+                pendingPages,
+            }), {
                 mode: 0o600,
             });
             renameSync(tmp, file);
@@ -214,6 +231,7 @@ export function startHomeLife(file, generate) {
             entries = [];
             days = [];
             notebook.restore([]);
+            pendingPages = [];
             save();
         },
         stop() {

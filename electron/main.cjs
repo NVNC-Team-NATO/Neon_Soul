@@ -38,6 +38,7 @@ async function startApiServer() {
   const { startServer } = await import(serverModuleUrl)
   runningServerPromise = startServer({
     lifeFile: path.join(app.getPath('userData'), 'nori-life.json'),
+    notebookDesktop: app.getPath('desktop'),
     port: isDevelopment ? 3001 : 0,
     webRoot: isDevelopment ? undefined : path.join(__dirname, '..', 'dist'),
     configPath,

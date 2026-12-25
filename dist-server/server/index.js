@@ -637,7 +637,7 @@ export function startServer(options = {}) {
                         ],
                     }, { timeout: 10000, maxRetries: 0 });
                     return result.choices[0]?.message.content ?? '';
-                } : undefined);
+                } : undefined, options.notebookDesktop);
                 server.once('close', life.stop);
             }
             resolveServer({ server, url, life });

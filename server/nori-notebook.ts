@@ -71,9 +71,12 @@ export class NoriNotebook {
       /\0|\[\[/.test(body)
     )
       throw Error('Invalid notebook entry')
-    const dir = directory(join(directory(this.root), shelf))
     const date = dateKey(new Date(at))
     const page = '\uFEFF' + date + '\r\n\r\n' + body.trim().replace(/\r\n?|\n/g, '\r\n') + '\r\n'
+    return this.create(shelf, date, page)
+  }
+  private create(shelf: string, date: string, page: string) {
+    const dir = directory(join(directory(this.root), shelf))
     for (let i = 0; i <= 999; i++) {
       const name = date + (i ? '-' + String(i).padStart(3, '0') : '') + '.txt'
       const id = shelf + '/' + name
@@ -88,7 +91,24 @@ export class NoriNotebook {
     }
     throw Error('Notebook daily limit reached')
   }
+  copyFrom(previous: NoriNotebook) {
+    const pending: string[] = []
+    for (const id of previous.index()) {
+      try {
+        const [shelf, name] = id.split('/')
+        this.create(shelf, name.slice(0, 10), previous.readFile(id))
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') pending.push(id)
+      }
+    }
+    return pending
+  }
   read(id: unknown) {
+    return this.readFile(id)
+      .replace(/^\uFEFF/, '')
+      .slice(0, 3000)
+  }
+  private readFile(id: unknown) {
     if (!isPage(id) || !this.ids.includes(id)) throw Error('Unknown notebook page')
     const [shelf, name] = id.split('/')
     const file = join(directory(join(directory(this.root), shelf)), name)
@@ -101,8 +121,6 @@ export class NoriNotebook {
       if (actual.dev !== stat.dev || actual.ino !== stat.ino || actual.size > 12_000)
         throw Error('Notebook page changed')
       return readFileSync(fd, 'utf8')
-        .replace(/^\uFEFF/, '')
-        .slice(0, 3000)
     } finally {
       closeSync(fd)
     }

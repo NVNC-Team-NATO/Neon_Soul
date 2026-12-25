@@ -62,9 +62,12 @@ export class NoriNotebook {
             body.length > 2400 ||
             /\0|\[\[/.test(body))
             throw Error('Invalid notebook entry');
-        const dir = directory(join(directory(this.root), shelf));
         const date = dateKey(new Date(at));
         const page = '\uFEFF' + date + '\r\n\r\n' + body.trim().replace(/\r\n?|\n/g, '\r\n') + '\r\n';
+        return this.create(shelf, date, page);
+    }
+    create(shelf, date, page) {
+        const dir = directory(join(directory(this.root), shelf));
         for (let i = 0; i <= 999; i++) {
             const name = date + (i ? '-' + String(i).padStart(3, '0') : '') + '.txt';
             const id = shelf + '/' + name;
@@ -82,7 +85,26 @@ export class NoriNotebook {
         }
         throw Error('Notebook daily limit reached');
     }
+    copyFrom(previous) {
+        const pending = [];
+        for (const id of previous.index()) {
+            try {
+                const [shelf, name] = id.split('/');
+                this.create(shelf, name.slice(0, 10), previous.readFile(id));
+            }
+            catch (error) {
+                if (error.code !== 'ENOENT')
+                    pending.push(id);
+            }
+        }
+        return pending;
+    }
     read(id) {
+        return this.readFile(id)
+            .replace(/^\uFEFF/, '')
+            .slice(0, 3000);
+    }
+    readFile(id) {
         if (!isPage(id) || !this.ids.includes(id))
             throw Error('Unknown notebook page');
         const [shelf, name] = id.split('/');
@@ -95,9 +117,7 @@ export class NoriNotebook {
             const actual = fstatSync(fd);
             if (actual.dev !== stat.dev || actual.ino !== stat.ino || actual.size > 12_000)
                 throw Error('Notebook page changed');
-            return readFileSync(fd, 'utf8')
-                .replace(/^\uFEFF/, '')
-                .slice(0, 3000);
+            return readFileSync(fd, 'utf8');
         }
         finally {
             closeSync(fd);
