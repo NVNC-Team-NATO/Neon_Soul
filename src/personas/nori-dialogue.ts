@@ -1,3 +1,4 @@
+import { noriGreeting } from './nori'
 import { interactionCue } from './nori-interaction'
 import type { TerminalMessage } from '../types'
 
@@ -65,7 +66,7 @@ export const dialogue = {
     '能进来吗|可以，鞋放门边吧。',
     '怎么称呼你|叫我 Nori 就行。',
     '我回来了|回来啦。',
-    '又见面了|这次记得敲门了嘛。',
+    '又见面了|这次我可听见你来了。',
     '早|早啊，我还没太睡醒。',
     '是我|听声音就知道了。',
     '到家啦|嗯，进来吧，给你留了位置。',
@@ -437,6 +438,9 @@ export function selectExamples(
   const closeness = closenessCue(messages, level, input, scene)
   if (closeness) return closeness
   const direct = topicOf(input)
+  if (messages.length === 2 && messages[0].sender === 'construct' && messages[0].content === noriGreeting(0)) {
+    return '这是门口那个人第一次回应你。先接对方实际说的话或动作。听到回应时，可以让一个小动作泄露惊喜，嘴上还想装镇定。若对方只是点头，就别当成听到了声音。不要抢答自己的来历，也不要逼对方自我介绍。'
+  }
   const carry = direct ? ['quiet', 'tease'].includes(direct) : scene
   const prior =
     carry && input.length < 24

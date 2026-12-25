@@ -171,7 +171,7 @@ test('fresh Nori uses a guarded greeting and first-visit greetings reflect saved
   assert.equal(initial.currentPersona.id, 'nori')
   const firstGreeting = initial.messages.find(({ sender }) => sender === 'construct')?.content ?? ''
   assert.match(firstGreeting, /抱枕/)
-  assert.match(firstGreeting, /敲门/)
+  assert.match(firstGreeting, /听得见我说话吗/)
   assert.doesNotMatch(firstGreeting, /杂鱼|Signal acquired/)
 
   for (const [score] of boundaries) {
@@ -184,7 +184,7 @@ test('fresh Nori uses a guarded greeting and first-visit greetings reflect saved
     assert.equal(state.messages[0].sender, 'construct')
     const greeting = state.messages[0].content
     if (score < 33) {
-      assert.match(greeting, /敲门/)
+      assert.doesNotMatch(greeting, /重新敲|不让你进/)
       assert.match(greeting, score === 0 ? /抱枕/ : /又来啦/)
       assert.doesNotMatch(greeting, /杂鱼/)
     } else if (score < 70) {
@@ -320,11 +320,22 @@ test('first contact opens in the room without asking for personal details', () =
   const opening = initial.messages[0]
   assert.equal(opening.personaId, 'nori')
   assert.match(opening.content, /抱枕/)
-  assert.match(opening.content, /你谁啊.*敲门/s)
-  assert.match(opening.content, /重新敲.*没说不让你进/s)
+  assert.match(opening.content, /听得见我说话吗/)
+  assert.doesNotMatch(opening.content, /重新敲|不让你进|出去/)
   assert.match(initial.buildSystemPrompt(), /第一次见面时，门口是个陌生人/)
+  assert.match(initial.buildSystemPrompt(), /独自.*生活了很久.*不知道自己为什么会在这里/)
   assert.doesNotMatch(opening.content, /我叫|称呼|名字|介绍/)
   assert.doesNotMatch(opening.content, /回来|又来|任务|连接恢复/)
+})
+
+test('the first response is a discovery, even when the next turn still has zero affinity', () => {
+  const state = usePersonaStore.getState()
+  state.addMessage('operator', '听得见啊')
+  assert.match(state.buildSystemPrompt(), /第一次回应你/)
+  state.completeReply('nori', 'first-contact', '真的啊。', '01_KiraKira', 'ordinary')
+  state.addMessage('operator', '你怎么了')
+  assert.equal(usePersonaStore.getState().affinities.nori, 0)
+  assert.doesNotMatch(state.buildSystemPrompt(), /第一次回应你/)
 })
 
 test('95 unlocks a Nori-only stage without changing the other personas', async () => {
