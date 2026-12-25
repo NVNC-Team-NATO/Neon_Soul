@@ -320,6 +320,9 @@ test('first contact opens in the room without asking for personal details', () =
   const opening = initial.messages[0]
   assert.equal(opening.personaId, 'nori')
   assert.match(opening.content, /抱枕/)
+  assert.match(opening.content, /你谁啊.*敲门/s)
+  assert.match(opening.content, /重新敲.*没说不让你进/s)
+  assert.match(initial.buildSystemPrompt(), /第一次见面时，门口是个陌生人/)
   assert.doesNotMatch(opening.content, /我叫|称呼|名字|介绍/)
   assert.doesNotMatch(opening.content, /回来|又来|任务|连接恢复/)
 })
