@@ -328,7 +328,8 @@ test('first contact opens in the room without asking for personal details', () =
   const opening = initial.messages[0]
   assert.equal(opening.personaId, 'nori')
   assert.match(opening.content, /抱枕/)
-  assert.match(opening.content, /落地窗.*小鱼.*翻页.*门开.*怎么进来的/s)
+  assert.match(opening.content, /落地窗.*小鱼.*翻页.*门开.*手就停住了.*猛地转过身.*这里还有别人？！/s)
+  assert.doesNotMatch(opening.content, /怎么进来的/)
   assert.doesNotMatch(opening.content, /重新敲|不让你进|出去|门口那个|听得见/)
   assert.match(initial.buildSystemPrompt(), /第一次见面时，门口是个陌生人/)
   assert.match(initial.buildSystemPrompt(), /海底大房子.*落地窗外就是海水/)
@@ -341,7 +342,7 @@ test('first contact opens in the room without asking for personal details', () =
 test('the first response is a discovery, even when the next turn still has zero affinity', () => {
   const state = usePersonaStore.getState()
   state.addMessage('operator', '你在给鱼看漫画啊？')
-  assert.match(state.buildSystemPrompt(), /第一次回应你/)
+  assert.match(state.buildSystemPrompt(), /第一次回应你.*看花了眼.*震惊/)
   state.completeReply('nori', 'first-contact', '是它自己凑过来的。', '04_Shy', 'ordinary')
   state.addMessage('operator', '我没笑啊')
   assert.equal(usePersonaStore.getState().affinities.nori, 0)

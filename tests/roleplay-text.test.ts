@@ -26,7 +26,7 @@ test('recognizes the actual initial and reconnect greetings without changing the
   for (const score of [0, 33, 70, 100]) {
     const content = noriGreeting(score)
     const directions = actions(content)
-    assert.equal(directions.length, score === 0 ? 2 : 1, `greeting at ${score}`)
+    assert.equal(directions.length, score === 0 ? 3 : 1, `greeting at ${score}`)
     assert.ok(directions[0].startsWith('（她'))
     assert.ok(splitNoriNarrative(content).some(({ kind, text }) => kind === 'speech' && text.trim()))
   }
