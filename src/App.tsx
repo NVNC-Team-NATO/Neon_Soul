@@ -392,7 +392,7 @@ function App() {
                           try { await window.neonSoulDesktop!.openNoriFolder!() }
                           catch { setFolderError(true) }
                         }}>
-                          <FolderOpen size={16} />{locale === 'zh' ? 'Nori 的文件夹' : 'Nori’s folder'}
+                          <FolderOpen size={16} />{locale === 'zh' ? '打开信箱' : 'Open mailbox'}
                         </button>
                         {folderError && <small role="alert">{locale === 'zh' ? '无法打开文件夹，请检查本机目录权限。' : 'Cannot open the folder. Check local permissions.'}</small>}
                       </div>

@@ -52,10 +52,12 @@ export function routine(now, gap) {
     };
 }
 export function startHomeLife(file, generate, desktop) {
-    const notebook = new NoriNotebook(desktop ?? dirname(file));
+    const notebook = new NoriNotebook(dirname(file), desktop);
     let pendingPages = [];
     try {
         notebook.folder();
+        if (desktop)
+            notebook.mailbox();
     }
     catch {
         console.warn('Nori notebook folder unavailable');
@@ -67,15 +69,11 @@ export function startHomeLife(file, generate, desktop) {
     if (existsSync(file)) {
         try {
             const saved = JSON.parse(readFileSync(file, 'utf8'));
+            notebook.restore(saved.desktopNotebook ? saved.pendingPages : saved.pages);
             if (desktop && desktop !== dirname(file)) {
-                const previous = new NoriNotebook(dirname(file));
-                previous.restore(saved.desktopNotebook ? saved.pendingPages : saved.pages);
-                if (saved.desktopNotebook)
-                    notebook.restore(saved.pages);
+                const previous = new NoriNotebook(desktop);
+                previous.restore(saved.desktopNotebook ? saved.pages : saved.pendingPages);
                 pendingPages = notebook.copyFrom(previous);
-            }
-            else {
-                notebook.restore(saved.pages);
             }
             if (Number.isFinite(saved.last))
                 last = Math.min(now, saved.last);
@@ -116,7 +114,7 @@ export function startHomeLife(file, generate, desktop) {
                 entries,
                 days,
                 pages: notebook.index(),
-                desktopNotebook: !!desktop,
+                desktopNotebook: false,
                 pendingPages,
             }), {
                 mode: 0o600,
@@ -177,7 +175,7 @@ export function startHomeLife(file, generate, desktop) {
     }
     let ready = generateEntry(now, seconds, true);
     return {
-        folder: () => notebook.folder(),
+        folder: () => notebook.mailbox(),
         pages: () => notebook.recent(),
         readPage(id) {
             const page = id === undefined

@@ -165,13 +165,15 @@ or workspace tools. Nori may stay quiet.
 
 ### Nori’s notebook (desktop)
 
-Choose **Nori’s folder / Nori 的文件夹** below the avatar to open the notebook.
-The app creates `Nori` on the current user’s system desktop, including redirected
-desktops. Indexed pages from the previous app-data folder are copied once.
-Originals and unrelated files are left in place. Each entry is
-a dated UTF-8 TXT file with Windows line endings for Notepad. Additional pages
-on the same day receive a numeric suffix. Nori can skip days. On upgrade the
-app converts any previously saved daily entries once.
+Choose **Open mailbox / 打开信箱** below the avatar. The app creates a
+`Nori` mailbox on the current user’s system desktop, including redirected
+desktops. Only letters intended for you are delivered there as UTF-8 TXT files.
+They have Windows line endings for Notepad. Same-day letters use a numeric suffix.
+Nori may leave a letter during a conversation without announcing it.
+
+Diaries and notes stay under the app’s local data directory. The desktop app
+copies indexed legacy desktop pages back into app data and leaves originals
+in place. This separation is a roleplay convention, not encryption.
 
 - **Ask about her diary / 问她借日记** prepares a question you can edit before
   sending it. Nori can decline or share a page. You can always open the files

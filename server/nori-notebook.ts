@@ -39,8 +39,14 @@ function directory(path: string) {
 export class NoriNotebook {
   private readonly root: string
   private ids: string[] = []
-  constructor(parent: string) {
+  constructor(
+    parent: string,
+    private readonly desktop?: string,
+  ) {
     this.root = join(parent, 'Nori')
+  }
+  mailbox() {
+    return this.desktop ? directory(join(this.desktop, 'Nori')) : this.folder()
   }
   folder() {
     const root = directory(this.root)
@@ -73,16 +79,21 @@ export class NoriNotebook {
       throw Error('Invalid notebook entry')
     const date = dateKey(new Date(at))
     const page = '\uFEFF' + date + '\r\n\r\n' + body.trim().replace(/\r\n?|\n/g, '\r\n') + '\r\n'
-    return this.create(shelf, date, page)
+    return this.create(shelf, date, page, shelf === 'Letters' && !!this.desktop)
   }
-  private create(shelf: string, date: string, page: string) {
-    const dir = directory(join(directory(this.root), shelf))
+  private create(shelf: string, date: string, page: string, deliver = false) {
+    const dir = deliver ? this.mailbox() : directory(join(directory(this.root), shelf))
     for (let i = 0; i <= 999; i++) {
-      const name = date + (i ? '-' + String(i).padStart(3, '0') : '') + '.txt'
+      const name =
+        (deliver ? '来自 Nori 的信 - ' : '') +
+        date +
+        (i ? '-' + String(i).padStart(3, '0') : '') +
+        '.txt'
       const id = shelf + '/' + name
       if (this.ids.includes(id)) continue
       try {
         writeFileSync(join(dir, name), page, { flag: 'wx', mode: 0o600 })
+        if (deliver) return name
         this.ids.push(id)
         return id
       } catch (error) {
