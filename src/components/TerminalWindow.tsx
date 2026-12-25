@@ -1,6 +1,6 @@
 import { dialogueParts } from '../personas/nori-pacing'
 import { useNoriPacing } from './useNoriPacing'
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useImperativeHandle, type Ref, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUp, AudioLines, FolderOpen, LoaderCircle, Paperclip, ScanSearch, ShieldCheck, Square, Wrench } from 'lucide-react'
 import { runAgentTask, type AgentToolCall, type AgentTurn, type AgentReply } from '../agent'
 import { parseCompanionReply } from '../conversation-metadata'
@@ -16,6 +16,7 @@ import { NoriMessage } from './NoriMessage'
 import './NoriMessage.css'
 
 interface TerminalWindowProps {
+  diaryRef?: Ref<() => void>
   locale: Locale
   presentation?: 'panel' | 'pet'
   composerAdornment?: ReactNode
@@ -47,6 +48,7 @@ async function requestAgent(
     signal,
     body: JSON.stringify({
       systemPrompt,
+      noriNotebook: !!window.neonSoulDesktop?.noriPage && usePersonaStore.getState().currentPersona.id === 'nori',
       messages: turns,
       locale,
       workspaceActive: workspace.selected,
@@ -100,6 +102,7 @@ async function runLocalTool(
   call: AgentToolCall,
   assertActive: () => void,
   switchPersona: (personaId: string) => void,
+  pages: { read: boolean; written: boolean },
 ): Promise<string> {
   assertActive()
   const agentStore = usePersonaStore.getState()
@@ -112,13 +115,25 @@ async function runLocalTool(
     return JSON.stringify({ error: 'Tool arguments were not valid JSON.' })
   }
 
+  const action = call.function.name
+  if (action === 'save_nori_page' || action === 'read_nori_page') {
+    const access = window.neonSoulDesktop?.noriPage
+    if (agentStore.currentPersona.id !== 'nori' || !access) return JSON.stringify({ error: 'Notebook unavailable.' })
+    const operation = action === 'save_nori_page' ? 'written' : 'read'
+    if (pages[operation]) return JSON.stringify({ error: 'One page per action per turn. Finish your reply now.' })
+    pages[operation] = true
+    const result = await access(action, args)
+    assertActive()
+    return JSON.stringify(result)
+  }
+
   if (call.function.name === 'get_neural_status') {
     const { currentPersona, affinities, themeConfig } = agentStore
     return JSON.stringify({
       activePersona: currentPersona.name,
       theme: currentPersona.theme,
       visualProfile: themeConfig.label,
-      affinity: affinities[currentPersona.id] ?? 0,
+      affinity: currentPersona.id === 'nori' && !agentStore.noriLife.showScores ? undefined : affinities[currentPersona.id] ?? 0,
       aiProvider: 'DeepSeek',
     })
   }
@@ -232,8 +247,9 @@ function formatWorkspaceListing(directory: string, files: Awaited<ReturnType<typ
   return `LOCAL DIRECTORY SCAN // ${directory}\n${lines.join('\n') || '[EMPTY DIRECTORY]'}${truncated}`
 }
 
-export function TerminalWindow({ locale, presentation = 'panel', composerAdornment }: TerminalWindowProps) {
+export function TerminalWindow({ locale, diaryRef, presentation = 'panel', composerAdornment }: TerminalWindowProps) {
   const [draft, setDraft] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
   const [isSending, setIsSending] = useState(false)
   const [agentWorking, setAgentWorking] = useState(false)
   const [partialReply, setPartialReply] = useState('')
@@ -244,6 +260,11 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
   const conversationRef = useRef<HTMLDivElement>(null)
   const nearBottomRef = useRef(true)
   const sendingRef = useRef(false)
+  useImperativeHandle(diaryRef, () => () => {
+    if (sendingRef.current) return
+    setDraft(previous => previous || (locale === 'zh' ? '有哪篇日记愿意给我看看吗？' : 'Is there a diary entry you’d like to share with me?'))
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }, [locale])
   const activeRequestRef = useRef<ActiveRequest | null>(null)
   const screenScanRequest = useRef<AbortController | null>(null)
   const savedMessages = usePersonaStore((state) => state.messages)
@@ -459,6 +480,7 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
 
       assertActive()
       let requestRound = 0
+      const pages = { read: false, written: false }
       const content = await runAgentTask({
         prompt: payload,
         history,
@@ -467,7 +489,7 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
           `${usePersonaStore.getState().buildSystemPrompt()}${workspaceListing}`,
           turns, locale, request.aborter.signal, requestRound++ === 0,
         ),
-        runTool: (call) => runLocalTool(call, assertActive, switchPersona),
+        runTool: (call) => runLocalTool(call, assertActive, switchPersona, pages),
         onWorking: setAgentWorking,
         onContent: (text) => {
           request.generatedContent = text
@@ -603,6 +625,7 @@ export function TerminalWindow({ locale, presentation = 'panel', composerAdornme
         <div className="command-input-row">
           <span className="command-prefix" aria-hidden="true">&gt;_</span>
           <input
+            ref={inputRef}
             aria-label={t('neuralInput')}
             autoComplete="off"
             disabled={isBusy}

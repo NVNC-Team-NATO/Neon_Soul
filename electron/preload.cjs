@@ -8,6 +8,8 @@ function subscribe(channel, callback) {
 
 contextBridge.exposeInMainWorld('neonSoulDesktop', {
   isElectron: true,
+  openNoriFolder: () => ipcRenderer.invoke('nori:open-folder'),
+  noriPage: (action, args) => ipcRenderer.invoke('nori:page', action, args),
   loadState: () => ipcRenderer.invoke('memory:load'),
   saveState: (state) => ipcRenderer.invoke('memory:save', state),
   exportState: (state) => ipcRenderer.invoke('memory:export', state),

@@ -31,6 +31,10 @@ export interface PersistedMemoryState {
 
 interface NeonSoulDesktop {
   isElectron: boolean
+  openNoriFolder?: () => Promise<void>
+  noriPage?: (action: 'save_nori_page' | 'read_nori_page', args: Record<string, unknown>) => Promise<{
+    error?: string; saved?: boolean; found?: boolean; id?: string; text?: string
+  }>
   loadState: () => Promise<PersistedMemoryState | null>
   saveState: (state: PersistedMemoryState) => Promise<{ saved: boolean }>
   exportState: (state: PersistedMemoryState) => Promise<{ canceled: boolean; filePath?: string }>

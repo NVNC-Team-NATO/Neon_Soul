@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
-  Activity, ArrowLeft, ArrowUpRight, AudioLines, ChevronDown, CircleHelp, Command, Cpu, Database, Orbit,
+  Activity, BookOpen, ArrowLeft, ArrowUpRight, AudioLines, ChevronDown, CircleHelp, Command, Cpu, Database, Orbit,
   Disc3, Download, Fingerprint, FolderOpen, Languages, Monitor, Plus, Radio, Settings2, Shield, Sparkles, Upload, Wifi,
 } from 'lucide-react'
 import { DeepSeekSettings } from './components/DeepSeekSettings'
@@ -30,6 +30,8 @@ const themeIcons: Record<PersonaTheme, string> = {
 }
 
 function App() {
+  const diaryRef = useRef<() => void>(null)
+  const [folderError, setFolderError] = useState(false)
   const roomDialog = useRef<HTMLDialogElement>(null)
   const [roomOpen, setRoomOpen] = useState(false)
   const [isInjectorOpen, setIsInjectorOpen] = useState(false)
@@ -50,6 +52,7 @@ function App() {
   const personas = usePersonaStore((state) => state.personas)
   const currentPersona = usePersonaStore((state) => state.currentPersona)
   const affinity = usePersonaStore((state) => state.affinities[state.currentPersona.id] ?? 0)
+  const showScores = usePersonaStore(state => state.noriLife.showScores)
   const normalized = Math.max(0, Math.min(100, Number.isFinite(affinity) ? Math.floor(affinity) : 0))
   const lewdness = normalized
   const themeConfig = usePersonaStore((state) => state.themeConfig)
@@ -379,7 +382,22 @@ function App() {
                     <div className="construct-id">{t('memoryId')} / {currentPersona.id.toUpperCase()}</div>
                     <h2>{currentPersona.name}<span className="title-dot">.</span></h2>
                     <p className="construct-subtitle">{personaSubtitle(locale, currentPersona.id, currentPersona.theme, currentPersona.subtitle)}</p>
-                    <div className="sync-readout affinity-readout">
+                    {currentPersona.id === 'nori' && window.neonSoulDesktop?.noriPage && (
+                      <div className="nori-notebook">
+                        <button type="button" onClick={() => { setMobilePane('chat'); diaryRef.current?.() }}>
+                          <BookOpen size={16} />{locale === 'zh' ? '问她借日记' : 'Ask about her diary'}
+                        </button>
+                        <button type="button" onClick={async () => {
+                          setFolderError(false)
+                          try { await window.neonSoulDesktop!.openNoriFolder!() }
+                          catch { setFolderError(true) }
+                        }}>
+                          <FolderOpen size={16} />{locale === 'zh' ? 'Nori 的文件夹' : 'Nori’s folder'}
+                        </button>
+                        {folderError && <small role="alert">{locale === 'zh' ? '无法打开文件夹，请检查本机目录权限。' : 'Cannot open the folder. Check local permissions.'}</small>}
+                      </div>
+                    )}
+                    {(currentPersona.id !== 'nori' || showScores) && <div className="sync-readout affinity-readout">
                       <div><span>{t('neuralSync')}</span><strong>{affinity}<small>%</small></strong></div>
                       <div
                         className="soul-link-nodes"
@@ -398,8 +416,8 @@ function App() {
                         <span><Activity size={13} /> {soulLinkLabel(locale, getSoulLinkProfile(affinity, currentPersona.id).stage)}</span>
                         <span>{currentPersona.id === 'nori' ? (locale === 'zh' ? '陪伴积累信任，兑现约定加深羁绊' : 'Build trust through shared moments and kept promises') : t('affinityHint')}</span>
                       </div>
-                    </div>
-                    {currentPersona.id === 'nori' && (
+                    </div>}
+                    {currentPersona.id === 'nori' && showScores && (
                       <div className="lewdness-readout" title={t('lewdnessHint')}>
                         <div className="lewdness-heading">
                           <span>{t('lewdness')}</span>
@@ -426,7 +444,7 @@ function App() {
                 </div>
                 <div className="construct-card-footer"><span><Radio size={15} /> {t('hologramActive')}</span><span>{t('neuralLatency')} 24MS <span className="latency-bars">▂▄▆</span></span></div>
               </div>
-              <TerminalWindow locale={locale} />
+              <TerminalWindow locale={locale} diaryRef={diaryRef} />
             </div>
 
             <details className="system-drawer">
@@ -443,7 +461,7 @@ function App() {
               <div className="intel-panel log-panel">
                 <div className="panel-heading"><span><Database size={16} /> {t('systemLog')}</span><AudioLines size={16} /></div>
                 <ul className="log-list">
-                  {systemLogs.slice(0, 5).map((log, index) => (
+                  {systemLogs.filter(log => showScores || !/^(AFFINITY|SOUL_LINK)/.test(log)).slice(0, 5).map((log, index) => (
                     <li key={`${log}-${index}`}><span className="log-time">03:42</span><span className={index === 0 ? 'log-current' : ''}>{systemLogLabel(locale, log)}</span></li>
                   ))}
                 </ul>

@@ -283,6 +283,27 @@ ipcMain.handle('pet-scan:frame', (event) => petScan?.getFrame(event))
 ipcMain.handle('pet-scan:ready', (event) => petScan?.showWhenReady(event))
 ipcMain.handle('pet-scan:finish', (event, selection) => petScan?.select(event, selection))
 
+ipcMain.handle('nori:open-folder', async (event) => {
+  requireAppSender(event)
+  if (!homeLife) throw new Error('Notebook unavailable.')
+  const error = await shell.openPath(homeLife.folder())
+  if (error) throw new Error('Unable to open the notebook folder.')
+})
+ipcMain.handle('nori:page', async (event, action, args) => {
+  requireAppSender(event)
+  const state = await currentMemory()
+  if (!homeLife || (state && state.currentPersonaId !== 'nori') || !args || typeof args !== 'object') {
+    return { error: 'Nori notebook unavailable.' }
+  }
+  try {
+    if (action === 'save_nori_page') return { saved: true, id: homeLife.writePage(args.shelf, args.text) }
+    if (action === 'read_nori_page') return homeLife.readPage(args.id)
+  } catch {
+    return { error: 'Notebook page unavailable. Check the file or entry.' }
+  }
+  return { error: 'Unsupported notebook action.' }
+})
+
 ipcMain.handle('memory:load', currentMemory)
 ipcMain.handle('memory:save', (event, state) => saveMemory(state, event?.sender))
 

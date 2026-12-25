@@ -84,6 +84,14 @@ export function NoriMemory({ zh }: { zh: boolean }) {
       <label>
         <input
           type="checkbox"
+          checked={life.showScores}
+          onChange={(e) => update((l) => ({ ...l, showScores: e.target.checked }))}
+        />
+        {zh ? '显示 Nori 的关系数值' : 'Show Nori’s relationship scores'}
+      </label>
+      <label>
+        <input
+          type="checkbox"
           checked={life.proactive}
           onChange={(e) => update((l) => ({ ...l, proactive: e.target.checked }))}
         />

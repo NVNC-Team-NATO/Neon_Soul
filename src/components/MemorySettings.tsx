@@ -126,6 +126,7 @@ export function MemorySettings({ locale, onClose }: MemorySettingsProps) {
           </button>
         </div>
         <ul className="memory-clear-details">
+          {(scope === 'all' || currentPersona.id === 'nori') && desktop.isElectron && <li>{chinese ? 'Nori 将忘记旧日记。已保存的 TXT 文件会保留在本机。' : 'Nori will forget her old pages. Saved TXT files stay on this computer.'}</li>}
           <li>{chinese ? '删除所选范围的聊天历史和对话上下文。' : 'Delete chat history and conversation context in the selected scope.'}</li>
           <li>{chinese ? '神经同步率与 Lewdness 重置为 0%。' : 'Reset neural synchronization and Lewdness to 0%.'}</li>
           <li>{chinese ? '保留角色、人设、角色形象与 API 设置。' : 'Keep personas, character settings, avatars, and API settings.'}</li>

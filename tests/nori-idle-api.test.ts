@@ -37,7 +37,8 @@ test('idle sharing uses only the home journal and respects silence without retri
   const { startServer } = await import('../server/index.ts')
   const api = await startServer({ port: 0, lifeFile: join(dir, 'life.json') })
   t.after(() => new Promise<void>((resolve) => api.server.close(() => resolve())))
-  assert.match(await api.life!.prompt(), /书签/)
+  assert.match(await api.life!.prompt(), /看漫画/)
+  assert.match(api.life!.readPage().text ?? '', /书签/)
   assert.equal(requests.length, 1)
   async function idle(text: string) {
     answer = text
@@ -59,10 +60,33 @@ test('idle sharing uses only the home journal and respects silence without retri
   }
   for (const request of requests.slice(1)) {
     assert.equal(request.tools, undefined)
-    assert.match(JSON.stringify(request.messages), /书签/)
+    assert.match(JSON.stringify(request.messages), /看漫画/)
+    assert.doesNotMatch(JSON.stringify(request.messages), /书签找到了/)
     assert.doesNotMatch(JSON.stringify(request.messages), /private-chat/)
   }
+  const query=async (nori:boolean, enabled=true, history:unknown[] = [])=>{
+    const messages=[{role:'user',content:'我能看看你的一篇日记文件吗？'},...history]
+    const response=await fetchLocal(api.url+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      systemPrompt:nori?'【Nori 专属关系演绎 / COLD_BOOT】':'other',noriNotebook:enabled,workspaceActive:true,messages
+    })})
+    assert.equal(response.status,200)
+    const request=requests.at(-1)!
+    return {names:(request.tools as {function:{name:string}}[]).map(tool=>tool.function.name),request}
+  }
+  const {names,request}=await query(true)
+  assert.deepEqual(names.sort(),['read_nori_page','save_nori_page'])
+  assert.equal(request.tool_choice,'auto')
+  assert.match(JSON.stringify(request.messages),/Diary\//)
+  assert.doesNotMatch(JSON.stringify(request.messages),/书签找到了/)
+  assert.ok(!(await query(false)).names.includes('save_nori_page'))
+  assert.ok(!(await query(true,false)).names.includes('read_nori_page'))
+  await query(true,true,[
+    {role:'assistant',content:null,tool_calls:[{id:'r1',type:'function',function:{name:'read_nori_page',arguments:'{}'}}]},
+    {role:'tool',tool_call_id:'r1',content:JSON.stringify(api.life!.readPage())},
+  ])
+  assert.match(JSON.stringify(requests.at(-1)!.messages),/书签找到了/)
+  const count=requests.length
   api.life!.clear()
   assert.equal(await idle('late'), null)
-  assert.equal(requests.length, 5)
+  assert.equal(requests.length, count)
 })

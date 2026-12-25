@@ -1,3 +1,5 @@
+import { dirname } from 'node:path';
+import { NoriNotebook } from './nori-notebook.js';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 const sameDate = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const clean = (text, max) => typeof text === 'string' && text.length <= max && !/\[\[|[\r\n]/.test(text) ? text.trim() : '';
@@ -6,9 +8,9 @@ function asDay(value, at) {
         return;
     const item = value;
     const goal = clean(item.goal, 60);
-    const diary = clean(item.diary, 120);
+    const diary = clean(item.diary, 500);
     const agenda = Array.isArray(item.agenda) ? item.agenda.map((v) => clean(v, 45)) : [];
-    if (goal && diary && agenda.length === 3 && agenda.every(Boolean))
+    if (goal && agenda.length === 3 && agenda.every(Boolean))
         return { at, goal, diary, agenda };
 }
 const local = (time) => new Date(time).toLocaleString('zh-CN', { hour12: false });
@@ -48,6 +50,13 @@ export function routine(now, gap) {
     };
 }
 export function startHomeLife(file, generate) {
+    const notebook = new NoriNotebook(dirname(file));
+    try {
+        notebook.folder();
+    }
+    catch {
+        console.warn('Nori notebook folder unavailable');
+    }
     const now = Date.now();
     let last = now;
     let entries = [];
@@ -55,13 +64,14 @@ export function startHomeLife(file, generate) {
     if (existsSync(file)) {
         try {
             const saved = JSON.parse(readFileSync(file, 'utf8'));
+            notebook.restore(saved.pages);
             if (Number.isFinite(saved.last))
                 last = Math.min(now, saved.last);
             if (Array.isArray(saved.days))
                 for (const raw of saved.days.slice(-7)) {
                     const day = asDay(raw, raw?.at);
                     if (day)
-                        days.push(day);
+                        days.push({ ...day, archived: raw.archived === true });
                 }
             if (Array.isArray(saved.entries)) {
                 entries = saved.entries
@@ -73,10 +83,24 @@ export function startHomeLife(file, generate) {
             console.warn('Unreadable Nori life journal');
         }
     }
+    function archive(day) {
+        if (!day.diary || day.archived)
+            return;
+        try {
+            notebook.write('Diary', day.diary, day.at);
+            day.archived = true;
+        }
+        catch {
+            console.warn('Could not save Nori diary page');
+        }
+    }
+    days.forEach(archive);
     function save() {
         try {
             const tmp = file + '.' + process.pid + '.tmp';
-            writeFileSync(tmp, JSON.stringify({ last: Date.now(), entries, days }), { mode: 0o600 });
+            writeFileSync(tmp, JSON.stringify({ last: Date.now(), entries, days, pages: notebook.index() }), {
+                mode: 0o600,
+            });
             renameSync(tmp, file);
         }
         catch {
@@ -84,7 +108,8 @@ export function startHomeLife(file, generate) {
         }
     }
     const history = () => entries.map((e) => [local(e.at), e.story]);
-    let cancelled = false;
+    let stopped = false;
+    let generation = 0;
     const interval = setInterval(save, 60_000);
     interval.unref();
     save();
@@ -93,8 +118,9 @@ export function startHomeLife(file, generate) {
     const first = !entries.length && last === now;
     let attempted = now;
     async function generateEntry(at, gap, launch) {
-        if (!generate || cancelled)
+        if (!generate || stopped)
             return;
+        const currentGeneration = generation;
         const schedule = routine(at, gap);
         const today = days.find((d) => sameDate(d.at, at));
         const context = JSON.stringify({
@@ -112,15 +138,17 @@ export function startHomeLife(file, generate) {
         });
         try {
             const raw = (await generate(context)).trim().replace(/^```(?:json)?\s*|\s*```$/gi, '');
-            if (cancelled || !raw || raw.length > 1200 || raw.includes('[['))
+            if (stopped || currentGeneration !== generation || !raw || raw.length > 1200 || raw.includes('[['))
                 return;
             const data = raw.startsWith('{') ? JSON.parse(raw) : { story: raw };
             const story = clean(data.story, 350);
             if (!story)
                 return;
             const day = asDay(data, at);
-            if (day && !today)
+            if (day && !today) {
+                archive(day);
                 days = [...days, day].slice(-7);
+            }
             entries = [...entries, { at, story }].slice(-3);
             save();
         }
@@ -130,6 +158,24 @@ export function startHomeLife(file, generate) {
     }
     let ready = generateEntry(now, seconds, true);
     return {
+        folder: () => notebook.folder(),
+        pages: () => notebook.recent(),
+        readPage(id) {
+            const page = id === undefined
+                ? notebook
+                    .recent()
+                    .reverse()
+                    .find((p) => p.startsWith('Diary/'))
+                : id;
+            if (!page)
+                return { found: false };
+            return { found: true, id: page, text: notebook.read(page) };
+        },
+        writePage(shelf, body) {
+            const id = notebook.write(shelf, body);
+            save();
+            return id;
+        },
         async prompt() {
             const time = Date.now();
             if (!sameDate(attempted, time)) {
@@ -149,7 +195,10 @@ export function startHomeLife(file, generate) {
                 当前可选活动: activity,
                 个人目标: today?.goal,
                 早午晚计划: today?.agenda,
-                日记: days.slice(-3).map((d) => [local(d.at), d.diary]),
+                日记日期: days
+                    .filter((d) => d.archived)
+                    .slice(-3)
+                    .map((d) => local(d.at)),
                 近期生活: history(),
             };
             const greeting = !first && Date.now() - now < 300000
@@ -163,13 +212,14 @@ export function startHomeLife(file, generate) {
                 JSON.stringify(background));
         },
         clear() {
-            cancelled = true;
+            generation++;
             entries = [];
             days = [];
+            notebook.restore([]);
             save();
         },
         stop() {
-            cancelled = true;
+            stopped = true;
             clearInterval(interval);
             save();
         },

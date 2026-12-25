@@ -21,6 +21,7 @@ export interface NoriLife {
   relation: typeof relationship
   scene: typeof emptyScene
   updated: number
+  showScores: boolean
   proactive: boolean
   lastAttempt: number
 }
@@ -82,6 +83,7 @@ export function restoreLife(data?: NoriLife, level = 0): NoriLife {
       data?.relation,
     ),
     updated: timestamp(data?.updated),
+    showScores: data?.showScores === true,
     proactive: data?.proactive === true,
     lastAttempt: timestamp(data?.lastAttempt),
   }
