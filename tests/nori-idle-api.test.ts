@@ -53,6 +53,10 @@ test('idle sharing uses only the home journal and respects silence without retri
   assert.equal(await idle('[[bond:care]]'), null)
   assert.equal(await idle('书签居然夹在封底。'), '书签居然夹在封底。')
   assert.equal(requests.length, 5)
+  for (const request of requests) {
+    assert.match(JSON.stringify(request.messages), /海底大房子.*落地窗外是海水/)
+    assert.doesNotMatch(JSON.stringify(request.messages), /海边|海风/)
+  }
   for (const request of requests.slice(1)) {
     assert.equal(request.tools, undefined)
     assert.match(JSON.stringify(request.messages), /书签/)

@@ -195,7 +195,7 @@ function followActions(scene: typeof emptyScene, input: string, reply: string) {
         )
       )
         continue
-      const place = action.match(/窗边|沙发|书桌旁|床边|厨房|客厅|阳台|餐桌旁/)?.[0]
+      const place = action.match(/窗边|沙发|书桌旁|床边|厨房|客厅|落地窗前|餐桌旁/)?.[0]
       if (place) scene.位置 = place
       if (/坐下|坐在|坐到/.test(action)) scene.姿势 = '坐着'
       if (/站起|起身|站在/.test(action)) scene.姿势 = '站着'

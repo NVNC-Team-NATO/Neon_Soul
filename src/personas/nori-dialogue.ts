@@ -439,7 +439,7 @@ export function selectExamples(
   if (closeness) return closeness
   const direct = topicOf(input)
   if (messages.length === 2 && messages[0].sender === 'construct' && messages[0].content === noriGreeting(0)) {
-    return '这是门口那个人第一次回应你。先接对方的话或动作。若对方追问“这次”，可以有点难为情地说起这个习惯。没问就不必解释。别假定对方敲过门，也别替对方编造来意。'
+    return '这是门口那个人第一次回应你。先接对方的话或动作。刚才那句“看完没”是问窗外的小鱼的。对方拿这件事打趣才嘴硬一下。别替对方编造来意，也别重复追问怎么进来的。'
   }
   const carry = direct ? ['quiet', 'tease'].includes(direct) : scene
   const prior =

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import type { PersistedMemoryState } from '../src/desktop.ts'
-import { buildNoriRelationshipPrompt } from '../src/personas/nori.ts'
+import { buildNoriRelationshipPrompt, migrateNoriSystemPrompt, NORI_SYSTEM_PROMPT } from '../src/personas/nori.ts'
 import { usePersonaStore } from '../src/store/usePersonaStore.ts'
 import type { Persona, SoulLinkStage } from '../src/types.ts'
 
@@ -171,7 +171,7 @@ test('fresh Nori uses a guarded greeting and first-visit greetings reflect saved
   assert.equal(initial.currentPersona.id, 'nori')
   const firstGreeting = initial.messages.find(({ sender }) => sender === 'construct')?.content ?? ''
   assert.match(firstGreeting, /抱枕/)
-  assert.match(firstGreeting, /请进/)
+  assert.match(firstGreeting, /小鱼/)
   assert.doesNotMatch(firstGreeting, /杂鱼|Signal acquired/)
 
   for (const [score] of boundaries) {
@@ -316,13 +316,23 @@ test('new greetings include complete action paragraphs and known author identity
   }
 })
 
+test('only the exact previous coastal default is upgraded to the underwater setting', () => {
+  const shore = NORI_SYSTEM_PROMPT.replace(/海底大房子里生活了很久。.*?以这里为准。/, '海边大房子里生活了很久。')
+  assert.match(shore, /海边大房子/)
+  assert.equal(migrateNoriSystemPrompt(shore), NORI_SYSTEM_PROMPT)
+  const custom = shore + '\n我自定义的房间。'
+  assert.equal(migrateNoriSystemPrompt(custom), custom)
+})
+
 test('first contact opens in the room without asking for personal details', () => {
   const opening = initial.messages[0]
   assert.equal(opening.personaId, 'nori')
   assert.match(opening.content, /抱枕/)
-  assert.match(opening.content, /门板.*请进.*门开.*这次真有人/s)
+  assert.match(opening.content, /落地窗.*小鱼.*翻页.*门开.*怎么进来的/s)
   assert.doesNotMatch(opening.content, /重新敲|不让你进|出去|门口那个|听得见/)
   assert.match(initial.buildSystemPrompt(), /第一次见面时，门口是个陌生人/)
+  assert.match(initial.buildSystemPrompt(), /海底大房子.*落地窗外就是海水/)
+  assert.doesNotMatch(initial.buildSystemPrompt(), /海边|海风|风吹得门板响/)
   assert.match(initial.buildSystemPrompt(), /独自.*生活了很久.*不知道自己为什么会在这里/)
   assert.doesNotMatch(opening.content, /我叫|称呼|名字|介绍/)
   assert.doesNotMatch(opening.content, /回来|又来|任务|连接恢复/)
@@ -330,13 +340,13 @@ test('first contact opens in the room without asking for personal details', () =
 
 test('the first response is a discovery, even when the next turn still has zero affinity', () => {
   const state = usePersonaStore.getState()
-  state.addMessage('operator', '这次？那你以前在跟谁说请进啊？')
+  state.addMessage('operator', '你在给鱼看漫画啊？')
   assert.match(state.buildSystemPrompt(), /第一次回应你/)
-  state.completeReply('nori', 'first-contact', '……风。你不许笑。', '04_Shy', 'ordinary')
+  state.completeReply('nori', 'first-contact', '是它自己凑过来的。', '04_Shy', 'ordinary')
   state.addMessage('operator', '我没笑啊')
   assert.equal(usePersonaStore.getState().affinities.nori, 0)
   assert.doesNotMatch(state.buildSystemPrompt(), /第一次回应你/)
-  assert.match(state.buildSystemPrompt(), /风吹得门板响/)
+  assert.match(state.buildSystemPrompt(), /漫画转向窗外的小鱼/)
 })
 
 test('95 unlocks a Nori-only stage without changing the other personas', async () => {
