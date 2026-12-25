@@ -36,7 +36,9 @@ async function startApiServer() {
 
   const serverModuleUrl = pathToFileURL(path.join(__dirname, '..', 'dist-server', 'server', 'index.js')).href
   const { startServer } = await import(serverModuleUrl)
+  await loadMemoryCache()
   runningServerPromise = startServer({
+    lastNoriTurn: () => memoryCache?.noriLife?.updated ?? 0,
     lifeFile: path.join(app.getPath('userData'), 'nori-life.json'),
     notebookDesktop: app.getPath('desktop'),
     port: isDevelopment ? 3001 : 0,

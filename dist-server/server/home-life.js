@@ -51,7 +51,11 @@ export function routine(now, gap) {
         event: roll < 0.75 ? '平淡日常' : roll < 0.95 ? '普通小插曲' : '值得记住的小事',
     };
 }
-export function startHomeLife(file, generate, desktop) {
+export function startHomeLife(file, generate, desktop, letters) {
+    let lastAttempt = 0;
+    let chats = 0;
+    let quietSince = 0;
+    let drafting;
     const notebook = new NoriNotebook(dirname(file), desktop);
     let pendingPages = [];
     try {
@@ -69,6 +73,8 @@ export function startHomeLife(file, generate, desktop) {
     if (existsSync(file)) {
         try {
             const saved = JSON.parse(readFileSync(file, 'utf8'));
+            if (Number.isFinite(saved.letterAttempt))
+                lastAttempt = saved.letterAttempt;
             notebook.restore(saved.desktopNotebook ? saved.pendingPages : saved.pages);
             if (desktop && desktop !== dirname(file)) {
                 const previous = new NoriNotebook(desktop);
@@ -111,6 +117,7 @@ export function startHomeLife(file, generate, desktop) {
             const tmp = file + '.' + process.pid + '.tmp';
             writeFileSync(tmp, JSON.stringify({
                 last: Date.now(),
+                letterAttempt: lastAttempt,
                 entries,
                 days,
                 pages: notebook.index(),
@@ -128,7 +135,38 @@ export function startHomeLife(file, generate, desktop) {
     const history = () => entries.map((e) => [local(e.at), e.story]);
     let stopped = false;
     let generation = 0;
-    const interval = setInterval(save, 60_000);
+    async function alone(at = Date.now()) {
+        if (!letters || !desktop || stopped || chats || drafting || !entries.length)
+            return;
+        const turn = letters.lastTurn();
+        if (!Number.isFinite(turn) ||
+            turn <= lastAttempt ||
+            sameDate(at, lastAttempt) ||
+            at - Math.max(quietSince, turn) < 30 * 60_000)
+            return;
+        lastAttempt = at;
+        save();
+        const controller = new AbortController();
+        drafting = controller;
+        try {
+            const text = (await letters.compose(JSON.stringify({ 时间: local(at), 近期生活: history() }), controller.signal)).trim();
+            if (controller.signal.aborted || chats || stopped || letters.lastTurn() !== turn)
+                return;
+            if (text && text.length <= 500 && !/SKIP|\[\[/i.test(text))
+                notebook.write('Letters', text, at);
+        }
+        catch {
+            if (!controller.signal.aborted)
+                console.warn('Unable to prepare Nori letter');
+        }
+        finally {
+            drafting = undefined;
+        }
+    }
+    const interval = setInterval(() => {
+        save();
+        void alone();
+    }, 60_000);
     interval.unref();
     save();
     const seconds = Math.floor((now - last) / 1000);
@@ -175,6 +213,15 @@ export function startHomeLife(file, generate, desktop) {
     }
     let ready = generateEntry(now, seconds, true);
     return {
+        alone,
+        beginChat() {
+            chats++;
+            drafting?.abort();
+            return () => {
+                chats--;
+                quietSince = Date.now();
+            };
+        },
         folder: () => notebook.mailbox(),
         pages: () => notebook.recent(),
         readPage(id) {
@@ -189,6 +236,8 @@ export function startHomeLife(file, generate, desktop) {
             return { found: true, id: page, text: notebook.read(page) };
         },
         writePage(shelf, body) {
+            if (shelf === 'Letters')
+                throw Error('Letters are unavailable in chat');
             const id = notebook.write(shelf, body);
             save();
             return id;
@@ -225,6 +274,7 @@ export function startHomeLife(file, generate, desktop) {
                 JSON.stringify(background));
         },
         clear() {
+            drafting?.abort();
             generation++;
             entries = [];
             days = [];
@@ -233,6 +283,7 @@ export function startHomeLife(file, generate, desktop) {
             save();
         },
         stop() {
+            drafting?.abort();
             stopped = true;
             clearInterval(interval);
             save();

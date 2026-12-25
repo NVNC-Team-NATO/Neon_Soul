@@ -117,31 +117,62 @@ test('late startup result cannot create a text file after a reset', async (t) =>
   life.stop()
 })
 
-test('only intended letters appear directly in the current desktop mailbox', (t) => {
+test('only quiet time delivers letters, at most once per day and never from chat tools', async (t) => {
   const data = temporary(t)
-  const desktop = join(temporary(t), '我的桌面')
-  mkdirSync(desktop)
+  const desktop = temporary(t)
   const file = join(data, 'life.json')
-  const life = startHomeLife(file, undefined, desktop)
-  const mailbox = life.folder()
-  assert.equal(mailbox, join(desktop, 'Nori'))
-  for (const shelf of shelves.filter((s) => s !== 'Letters')) {
-    const id = life.writePage(shelf, '私人记录')
-    assert.match(readFileSync(join(data, 'Nori', id), 'utf8'), /私人记录/)
+  const now = Date.now()
+  let turn = now
+  let calls = 0
+  const letters = {
+    lastTurn: () => turn,
+    compose: async () => {
+      calls++
+      return '窗外的小鱼又来了。'
+    },
   }
+  const life = startHomeLife(file, async () => JSON.stringify(day), desktop, letters)
+  await life.prompt()
+  const mailbox = life.folder()
+  assert.throws(() => life.writePage('Letters', '聊天时投信'))
   assert.deepEqual(readdirSync(mailbox), [])
-  const letter = life.writePage('Letters', '今天那条小鱼又来了。')
-  const second = life.writePage('Letters', '另一封')
-  assert.notEqual(letter, second)
-  assert.match(letter, /^来自 Nori 的信 - .*\.txt$/)
-  assert.match(readFileSync(join(mailbox, letter), 'utf8'), /小鱼/)
-  assert.deepEqual(readdirSync(mailbox).sort(), [letter, second].sort())
-  assert.ok(!life.pages().includes(letter))
+  await life.alone(now + 29 * 60000)
+  const end = life.beginChat()
+  await life.alone(now + 31 * 60000)
+  assert.equal(calls, 0)
+  end()
+  const at = now + 32 * 60000
+  await life.alone(at)
+  const files = readdirSync(mailbox)
+  assert.equal(files.length, 1)
+  assert.match(readFileSync(join(mailbox, files[0]), 'utf8'), /小鱼/)
+  turn = at + 1
+  await life.alone(at + 2)
   life.stop()
-  const next = startHomeLife(file, undefined, desktop)
-  assert.match(next.readPage().text!, /私人记录/)
-  assert.equal(readdirSync(mailbox).length, 2)
+  const next = startHomeLife(file, undefined, desktop, letters)
+  await next.alone(at + 3)
+  assert.equal(calls, 1)
+  assert.match(next.readPage().text!, /蓝色小鱼/)
   next.stop()
+})
+
+test('resuming chat discards a late letter even when generation ignores cancellation', async (t) => {
+  const life = startHomeLife(
+    join(temporary(t), 'life.json'),
+    async () => JSON.stringify(day),
+    temporary(t),
+    {
+      lastTurn: () => 1,
+      compose: async () => '未投递的信',
+    },
+  )
+  await life.prompt()
+  const pending = life.alone()
+  const end = life.beginChat()
+  await pending
+  assert.deepEqual(readdirSync(life.folder()), [])
+  end()
+  life.stop()
 })
 
 test('legacy indexed desktop pages return to private storage once, without publishing drafts', (t) => {
