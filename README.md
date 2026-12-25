@@ -39,10 +39,9 @@ us know. Thank you.
 - **Head pats:** hold the head and stroke left/right for about a second. You can
   also focus the head with Tab and hold Space. Her head follows the gesture and
   she briefly looks happy. Sleeping disables head pats until she wakes.
-- **Model zoom:** use the minus/plus buttons beside the expression controls to
-  enlarge Nori from 100% to 200%. Drag the enlarged model's body or canvas to
-  adjust its position; the head remains available for pats. Reset restores the
-  original size and position with one click.
+- **Model zoom** — Scroll over Nori to zoom around the pointer. Drag the
+  canvas or her body to reposition her at any scale. Double-click the model
+  area or click Reset to restore the original size and position.
 - **Optional relationship display** — Nori’s relationship meters are hidden by
   default. Use **Settings → Manage memory → Show Nori’s relationship scores**
   to reveal them. This only changes visibility.
