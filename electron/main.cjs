@@ -107,7 +107,7 @@ function setWorkspacePermissionMode(mode) {
 }
 
 function registerVisibilityShortcut() {
-  const registered = globalShortcut.register('Control+Q', () => {
+  const registered = globalShortcut.register('Shift+Q', () => {
     if (!mainWindow || mainWindow.isDestroyed() || app.isQuitting) return
     if (restoreHiddenPet()) return
     const windows = desktopPet?.windows() ?? []
@@ -122,7 +122,7 @@ function registerVisibilityShortcut() {
       if (!surface.isDestroyed()) surface.hide()
     }
   })
-  if (!registered) console.warn('Ctrl+Q unavailable. Use Ctrl+Shift+N or the tray.')
+  if (!registered) console.warn('Shift+Q unavailable. Use Ctrl+Shift+N or the tray.')
 }
 
 function restoreHiddenPet() {

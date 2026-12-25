@@ -88,7 +88,7 @@ Use `npm run test:pet` to check desktop-pet window lifecycle, occlusion fallback
 mouse passthrough, layout, and shared memory updates.
 Use `npm start` to launch the built Electron desktop app, or `npm run dist` to create a Windows NSIS installer in `release/`. `npm run start:server` remains available for starting only the Express server.
 
-The desktop app starts the Express API on a local random port, keeps the provider key and memory vault under Electron's per-user data directory, and loads the bundled renderer without exposing Node.js APIs to the page. The tray menu can show the app, export the memory vault, open the data directory, or quit. `Ctrl+Shift+N` toggles the window. The global shortcut `Ctrl+Q` hides or restores the main window or desktop pet even when another app has focus. If another app owns the shortcut, use the tray icon or `Ctrl+Shift+N`.
+The desktop app starts the Express API on a local random port, keeps the provider key and memory vault under Electron's per-user data directory, and loads the bundled renderer without exposing Node.js APIs to the page. The tray menu can show the app, export the memory vault, open the data directory, or quit. `Ctrl+Shift+N` toggles the window. The global shortcut `Shift+Q` hides or restores the main window or desktop pet even when another app has focus. If another app owns the shortcut, use the tray icon or `Ctrl+Shift+N`.
 
 ## Nori desktop pet
 

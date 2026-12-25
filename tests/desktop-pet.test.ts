@@ -253,7 +253,8 @@ test('shared memory serializes atomic writes, broadcasts only to peers, deduplic
   context.fakePet.state = () => ({ active: true })
   main.focused = body.focused = chat.focused = false
   runInContext('registerVisibilityShortcut()', context)
-  const press = shortcuts.get('Control+Q')!
+  assert.equal(shortcuts.has('Control+Q'), false)
+  const press = shortcuts.get('Shift+Q')!
   press()
   assert.ok([main, body, chat].every(window => !window.visible && !window.destroyed))
   press()
@@ -266,7 +267,7 @@ test('shared memory serializes atomic writes, broadcasts only to peers, deduplic
   assert.equal(main.visible, false)
   press()
   assert.equal(main.visible, true)
-  assert.equal(shortcuts.get('Control+Q'), press)
+  assert.equal(shortcuts.get('Shift+Q'), press)
   context.fakePet.windows = previousWindows
   const save = handlers.get('memory:save')!
   const load = handlers.get('memory:load')!
