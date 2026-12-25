@@ -4,6 +4,7 @@ import {
   dialogue,
   actions,
   selectExamples,
+  variationCue,
 } from '../src/personas/nori-dialogue.ts'
 import { assess, noriContext } from '../src/personas/nori-state.ts'
 import type { TerminalMessage } from '../src/types.ts'
@@ -167,4 +168,18 @@ test('do not turn refusals, distress or unrelated words into playful contact', (
       /本轮互动|杂鱼杂鱼/,
     )
   }
+})
+
+test('recent evasions and repeated stage directions change the next prompt, not the transcript', () => {
+  const past = [reply('（翻页。）我也没说不喜欢。'), user('真的？'), reply('（低头。）我也没说过呀。')]
+  const cue = variationCue([...past, user('那我坐这儿？')])
+  assert.match(cue, /省去否认/)
+  assert.match(cue, /换个开头/)
+  assert.match(cue, /只说台词/)
+  assert.doesNotMatch(cue, /我也没说/)
+  assert.match(noriContext([...past, user('（抱住）详细描写')], 65), /新变化/)
+  assert.equal(variationCue([...past, user('翻译这句话')]), '')
+  assert.equal(variationCue([user('我也没说不喜欢。'), user('今天呢？')]), '')
+  assert.equal(variationCue([{ ...past[0], personaId: 'other' }, user('今天呢？')]), '')
+  assert.equal(variationCue([...past, ...Array(4).fill(reply('嗯')), user('今天呢？')]), '')
 })

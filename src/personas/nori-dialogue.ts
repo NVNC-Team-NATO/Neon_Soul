@@ -523,3 +523,33 @@ export function selectExamples(
     (direction ? '\n本轮：' + direction : '')
   )
 }
+
+export function variationCue(messages: TerminalMessage[]) {
+  const last = messages.at(-1)
+  if (last?.sender !== 'operator' || !/[一-鿿]/.test(last.content) ||
+      /代码|翻译|脚本|报错|文件|工具|照读|复述|原文|安静|别说话/.test(last.content)) return ''
+
+  // Inspect only Nori's own prose. Never quote history into the system prompt.
+  const recent = messages.slice(-13, -1)
+    .filter(m => m.sender === 'construct' && m.personaId === 'nori')
+    .slice(-4)
+    .map(m => m.content.replace(/\[\[[^\]]*\]\]/g, '').trim())
+  const actions = /（[^）]*）|\([^)]*\)/g
+  const speech = recent.map(text => text.replace(actions, '').trim())
+  const cues: string[] = []
+  if (speech.some(text => /我(?:也|又|可|才|倒|还|并|都){0,2}(?:没(?:有)?说|不是没|没(?:有)?不)|才不是|又不是|谁说我|(.{1,3})就\1/.test(text))) {
+    cues.push('刚用过反话或复读。换个角度，直接说自己的选择、感受或眼前发现。省去否认、找借口和转折补白。')
+  }
+  const starts = speech.map(text => text.replace(/^[…。，、\s]+/, '').slice(0, 2))
+  if (starts.some((s, i) => s.length === 2 && starts.indexOf(s) < i))
+    cues.push('最近起句相似，换个开头，别沿用上句的句型。')
+  const detailed = /详细|细节|描写|动作|展开/.test(last.content)
+  const physical = /[（(]|拥抱|抱住|摸头|牵手|亲吻/.test(last.content)
+  const staged = recent.slice(-2).filter(text => /[（(]/.test(text))
+  if (staged.length === 2 || (recent.at(-1)?.match(actions)?.length ?? 0) >= 2) {
+    cues.push(detailed || physical
+      ? '动作只写这次互动带来的新变化，省去惯用的停顿、偏头、压低声音。'
+      : '前面已有动作铺垫，这次只说台词，不插旁白。')
+  }
+  return cues.length ? '【本轮节奏】' + cues.join('') : ''
+}

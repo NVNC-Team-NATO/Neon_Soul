@@ -34,7 +34,7 @@ const reactions: Record<SoulLinkStage, Record<Kind, string>> = {
     hand: '嘴上只管路怎么走，自己却先回握住了。',
     pat: '嘴上护着发型，手移开时自己又悄悄往近处凑了一点。',
     hug: '行动比嘴上坦率，自己先抱了回去，舍不得松开，却只肯小声提个小要求。',
-    affection: '想掩饰高兴，却忍不住想再听一次。',
+    affection: '被说中心事会开心，也有一点不好意思。可以坦率说出刚才在意的那一点。',
   },
   ghostProtocol: {
     kiss: '愿意时主动回一个轻吻，笑着让对方看出你的欢喜。',
@@ -121,9 +121,11 @@ export function interactionCue(
           : ''
       : ''
   const lines = [style, warm, reactions[stage][kind], confession]
-  if (level >= 50 && level < 70) {
+  if (kind === 'affection') {
+    lines.push('接住对方的心意。别把对方的动词叠起来反问或回敬，别评价对方说得直不直白。平常只说台词就够了。')
+  } else if (level >= 50 && level < 70) {
     lines.push(
-      '这次从自己已经做出来的小动作写起。话只说半分，不必拿“突然”或“笨蛋”解释。',
+      '害羞时也能说清自己的意愿。动作跟着眼下的互动走，不必每次都先写动作。',
     )
   }
   if (level >= 70 && kind === 'kiss')
